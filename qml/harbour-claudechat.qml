@@ -13,6 +13,15 @@ ApplicationWindow {
 
     Component.onCompleted: claude.connectAccount()
 
+    // Cover action: open the app on a fresh chat.
+    function newChatFromCover() {
+        claude.newConversation()
+        while (pageStack.depth > 1)
+            pageStack.pop(null, PageStackAction.Immediate)
+        pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), {}, PageStackAction.Immediate)
+        activate()
+    }
+
     // Session expired or key wrong: ask for a new key.
     Connections {
         target: claude

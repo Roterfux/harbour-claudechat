@@ -91,7 +91,9 @@ Page {
 
         header: PageHeader {
             title: code.sessionTitle !== "" ? code.sessionTitle : qsTr("Code session")
-            description: code.sessionStatus === "running" ? qsTr("working...") : code.sessionStatus
+            description: code.sessionStatus === "running" ? qsTr("working...")
+                       : code.sessionStatus === "requires_action" ? qsTr("needs your input")
+                       : ""
         }
 
         PullDownMenu {
