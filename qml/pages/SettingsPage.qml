@@ -1,7 +1,7 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// App settings: message text size (with a live preview).
+// App settings: text size (with live preview), account, about.
 Page {
     id: page
     allowedOrientations: Orientation.All
@@ -16,11 +16,6 @@ Page {
             spacing: Theme.paddingMedium
 
             PageHeader { title: qsTr("Settings") }
-
-            DetailItem {
-                label: qsTr("Version")
-                value: Qt.application.version
-            }
 
             SectionHeader { text: qsTr("Text size") }
 
@@ -54,7 +49,51 @@ Page {
                 width: col.width
                 text: qsTr("This is how **answers** look, with `inline code` and a list:\n\n- first point\n- second point")
             }
+
+            SectionHeader { text: qsTr("Account") }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Log out")
+                onClicked: remorse.execute(qsTr("Logging out"), function() {
+                    code.closeSession()
+                    claude.logout()
+                    pageStack.clear()
+                    pageStack.push(Qt.resolvedUrl("LoginPage.qml"), {}, PageStackAction.Immediate)
+                })
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryHighlightColor
+                text: qsTr("Removes the stored session key and the chats saved on this phone.")
+            }
+
+            SectionHeader { text: qsTr("About") }
+
+            DetailItem {
+                label: qsTr("Version")
+                value: Qt.application.version
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Unofficial client for claude.ai. Uses the private web API, which can change at any time.")
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Source code")
+                onClicked: Qt.openUrlExternally("https://github.com/Roterfux/harbour-claudechat")
+            }
+            Item { width: 1; height: Theme.paddingLarge }
         }
         VerticalScrollDecorator {}
     }
+
+    RemorsePopup { id: remorse }
 }

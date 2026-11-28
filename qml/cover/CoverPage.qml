@@ -32,4 +32,13 @@ CoverBackground {
         elide: Text.ElideRight
         font.pixelSize: Theme.fontSizeSmall
     }
+
+    // Start a new chat straight from the home screen.
+    CoverActionList {
+        enabled: claude.loggedIn
+        CoverAction {
+            iconSource: "image://theme/icon-cover-new"
+            onTriggered: app.newChatFromCover()
+        }
+    }
 }

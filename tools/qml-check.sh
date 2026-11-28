@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compile every QML file with the SDK target's own Qt 5.6 + Silica (aarch64 under sb2/qemu),
-# no phone or screen needed. Sailfish.WebView is not in the target, so a stub stands in for it.
+# no phone or screen needed. Modules missing in the target are replaced by small stubs.
 # Run as root in WSL:  sh tools/qml-check.sh      Prints OK/FAIL per file and DONE <failures>.
 # The target has no qmlscene binary: QMLSCENE points at one extracted from
 # qt5-qtdeclarative-qmlscene (zypper download + rpm2cpio, not installed into the target).
@@ -12,55 +12,9 @@ BUILD_USER=${BUILD_USER:-sfdev}
 W=/home/$BUILD_USER/qmlcheck
 QMLSCENE=${QMLSCENE:-/home/$BUILD_USER/pkprobe/qs/usr/lib64/qt5/bin/qmlscene}
 
-rm -rf "$W"; mkdir -p "$W/stub/Sailfish/WebView/Popups" "$W/stub/Sailfish/WebEngine"
+rm -rf "$W"; mkdir -p "$W/stub"
 cp -r "$SRC/qml" "$W/qml"
 
-cat > "$W/stub/Sailfish/WebEngine/qmldir" <<'EOF'
-module Sailfish.WebEngine
-singleton WebEngineSettings 1.0 WebEngineSettings.qml
-EOF
-cat > "$W/stub/Sailfish/WebEngine/WebEngineSettings.qml" <<'EOF'
-pragma Singleton
-import QtQuick 2.0
-QtObject {
-    signal initialized()
-    property bool autoLoadImages: true
-    function setPreference(key, value, type) {}
-}
-EOF
-
-cat > "$W/stub/Sailfish/WebView/qmldir" <<'EOF'
-module Sailfish.WebView
-WebView 1.0 WebView.qml
-WebViewPage 1.0 WebViewPage.qml
-EOF
-cat > "$W/stub/Sailfish/WebView/WebView.qml" <<'EOF'
-import QtQuick 2.0
-Item {
-    property url url
-    property string title
-    property bool loading
-    property int loadProgress
-    property bool canGoBack
-    property bool canGoForward
-    property bool active
-    property var popupProvider
-    signal linkClicked(string url)
-    function runJavaScript(script, callback, errorCallback) {}
-    function goBack() {}
-    function goForward() {}
-    function reload() {}
-    function stop() {}
-}
-EOF
-cat > "$W/stub/Sailfish/WebView/Popups/qmldir" <<'EOF'
-module Sailfish.WebView.Popups
-PopupProvider 1.0 PopupProvider.qml
-EOF
-cat > "$W/stub/Sailfish/WebView/Popups/PopupProvider.qml" <<'EOF'
-import QtQuick 2.0
-QtObject {}
-EOF
 mkdir -p "$W/stub/Nemo/Notifications"
 cat > "$W/stub/Nemo/Notifications/qmldir" <<'EOF'
 module Nemo.Notifications
@@ -91,11 +45,6 @@ Page {
     property string title
     property var selectedContentProperties
 }
-EOF
-cat > "$W/stub/Sailfish/WebView/WebViewPage.qml" <<'EOF'
-import QtQuick 2.0
-import Sailfish.Silica 1.0
-Page {}
 EOF
 
 FILES=$(cd "$W" && find qml -name '*.qml' | sort | sed 's/.*/"&",/' | tr -d '\n')

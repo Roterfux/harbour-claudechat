@@ -27,6 +27,14 @@ Page {
         return Qt.formatDateTime(d, d.getFullYear() === now.getFullYear() ? "ddd dd.MM. hh:mm" : "dd.MM.yyyy")
     }
 
+    // Session status in words ("" when nothing to say).
+    function statusText(status) {
+        if (status === "running") return qsTr("working")
+        if (status === "requires_action") return qsTr("needs input")
+        if (status === "failed" || status === "error") return qsTr("failed")
+        return ""
+    }
+
     function updatedOf(list, idKey, id) {
         for (var i = 0; i < list.length; ++i)
             if (list[i][idKey] === id) return list[i].updatedAt
@@ -115,18 +123,6 @@ Page {
         PullDownMenu {
             busy: claude.busy || code.busy
             MenuItem {
-                text: qsTr("Log out")
-                onClicked: remorse.execute(qsTr("Logging out"), function() {
-                    code.closeSession()
-                    claude.logout()
-                    pageStack.replace(Qt.resolvedUrl("LoginPage.qml"))
-                })
-            }
-            MenuItem {
-                text: page.codeMode ? qsTr("Show Claude chats") : qsTr("Show Code sessions")
-                onClicked: page.codeMode = !page.codeMode
-            }
-            MenuItem {
                 text: qsTr("Settings")
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
@@ -194,8 +190,13 @@ Page {
                 }
                 Label {
                     width: parent.width
-                    text: (doneDot.visible ? (page.codeMode ? qsTr("done") : qsTr("new")) + "  " : "")
-                          + (page.codeMode ? modelData.status + "  " : "") + page.when(modelData.updatedAt)
+                    text: {
+                        var parts = []
+                        if (doneDot.visible) parts.push(page.codeMode ? qsTr("done") : qsTr("new"))
+                        if (page.codeMode && page.statusText(modelData.status) !== "") parts.push(page.statusText(modelData.status))
+                        parts.push(page.when(modelData.updatedAt))
+                        return parts.join(" \u00b7 ")
+                    }
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
                     truncationMode: TruncationMode.Fade
@@ -222,7 +223,7 @@ Page {
             text: err !== "" ? err
                              : (!claude.loggedIn ? qsTr("Not connected")
                                                  : (page.codeMode ? qsTr("No Code sessions") : qsTr("No chats yet")))
-            hintText: page.codeMode ? qsTr("Pull down to refresh")
+            hintText: page.codeMode ? qsTr("Pull down for a new session")
                                     : (claude.loggedIn ? qsTr("Pull down to start a new chat") : qsTr("Pull down to retry"))
         }
 
@@ -235,5 +236,4 @@ Page {
         z: 10
     }
 
-    RemorsePopup { id: remorse }
 }
