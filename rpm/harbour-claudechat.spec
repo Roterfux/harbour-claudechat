@@ -1,5 +1,5 @@
 Name:       harbour-claudechat
-Version:    0.12.3
+Version:    0.13.0
 Release:    1
 Summary:    Native Claude chat for claude.ai accounts
 License:    BSD
