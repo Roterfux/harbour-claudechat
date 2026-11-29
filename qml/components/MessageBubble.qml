@@ -2,9 +2,8 @@ import QtQuick 2.2
 import Sailfish.Silica 1.0
 import "../js/markdown.js" as Markdown
 
-// One chat message. User messages are indented, highlighted and plain;
-// Claude's answers are rendered as Markdown. Long press copies the text
-// (the original Markdown).
+// One message. Yours: indented to the right, highlighted, plain text.
+// Claude's: Markdown. Long press: copy (the original Markdown).
 ListItem {
     id: item
     property bool fromUser: false
@@ -13,16 +12,18 @@ ListItem {
     width: ListView.view ? ListView.view.width : parent.width
     contentHeight: bubble.height + Theme.paddingMedium
 
-    menu: ContextMenu {
-        MenuItem {
-            text: qsTr("Copy")
-            onClicked: Clipboard.text = item.text
+    menu: Component {
+        ContextMenu {
+            MenuItem {
+                text: qsTr("Copy")
+                onClicked: Clipboard.text = item.text
+            }
         }
     }
 
     Rectangle {
         id: bubble
-        clip: true   // wide tables/code never draw over other messages
+        clip: true   // wide tables and code never draw over other messages
         x: item.fromUser ? 3 * Theme.horizontalPageMargin : Theme.horizontalPageMargin
         y: Theme.paddingMedium / 2
         width: item.width - 4 * Theme.horizontalPageMargin
@@ -45,7 +46,7 @@ ListItem {
                 ruleColor: Theme.secondaryColor.toString()
             })
             wrapMode: Text.Wrap
-            font.pixelSize: Math.round(Theme.fontSizeMedium * claude.textScale)
+            font.pixelSize: Math.round(Theme.fontSizeMedium * settings.textScale)
             color: item.fromUser ? Theme.highlightColor : Theme.primaryColor
             linkColor: Theme.highlightColor
             onLinkActivated: Qt.openUrlExternally(link)

@@ -1,7 +1,7 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// Thin indeterminate progress bar along the top edge while content loads.
+// Thin running bar along the top edge while something loads.
 Item {
     id: bar
     property bool running: false
@@ -10,6 +10,7 @@ Item {
     height: Theme.paddingSmall
     clip: true
     opacity: running ? 1 : 0
+    visible: opacity > 0
     Behavior on opacity { FadeAnimation {} }
 
     Rectangle {
@@ -22,7 +23,7 @@ Item {
         height: parent.height
         color: Theme.highlightColor
         NumberAnimation on x {
-            running: bar.running || bar.opacity > 0
+            running: bar.visible
             loops: Animation.Infinite
             from: -runner.width
             to: bar.width

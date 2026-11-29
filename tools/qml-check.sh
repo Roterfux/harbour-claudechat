@@ -15,24 +15,6 @@ QMLSCENE=${QMLSCENE:-/home/$BUILD_USER/pkprobe/qs/usr/lib64/qt5/bin/qmlscene}
 rm -rf "$W"; mkdir -p "$W/stub"
 cp -r "$SRC/qml" "$W/qml"
 
-mkdir -p "$W/stub/Nemo/Notifications"
-cat > "$W/stub/Nemo/Notifications/qmldir" <<'EOF'
-module Nemo.Notifications
-Notification 1.0 Notification.qml
-EOF
-cat > "$W/stub/Nemo/Notifications/Notification.qml" <<'EOF'
-import QtQuick 2.0
-QtObject {
-    property string appName
-    property string appIcon
-    property string summary
-    property string body
-    property string previewSummary
-    property string previewBody
-    property int expireTimeout
-    function publish() {}
-}
-EOF
 mkdir -p "$W/stub/Sailfish/Pickers"
 cat > "$W/stub/Sailfish/Pickers/qmldir" <<'EOF'
 module Sailfish.Pickers

@@ -1,7 +1,8 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 
-// App settings: text size (with live preview), account, about.
+// Text size (with live preview), notifications, account, about.
 Page {
     id: page
     allowedOrientations: Orientation.All
@@ -25,39 +26,54 @@ Page {
                 minimumValue: 60
                 maximumValue: 140
                 stepSize: 5
-                value: Math.round(claude.textScale * 100)
+                value: Math.round(settings.textScale * 100)
                 valueText: value + " %"
                 label: qsTr("Message text")
-                onReleased: claude.textScale = value / 100
+                onReleased: settings.textScale = value / 100
             }
-
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Default (85 %)")
-                onClicked: { claude.textScale = 0.85; sizeSlider.value = 85 }
+                onClicked: { settings.textScale = 0.85; sizeSlider.value = 85 }
             }
 
-            SectionHeader { text: qsTr("Preview") }
-
-            MessageItem {
-                fromUser: true
+            MessageBubble {
                 width: col.width
+                fromUser: true
                 text: qsTr("How big is this text?")
             }
-            MessageItem {
-                fromUser: false
+            MessageBubble {
                 width: col.width
+                fromUser: false
                 text: qsTr("This is how **answers** look, with `inline code` and a list:\n\n- first point\n- second point")
+            }
+
+            SectionHeader { text: qsTr("Notifications") }
+
+            TextSwitch {
+                text: qsTr("Claude answered")
+                description: qsTr("When the app is in the background")
+                checked: settings.notifyChats
+                onClicked: settings.notifyChats = checked
+            }
+            TextSwitch {
+                text: qsTr("Code session stopped working")
+                description: qsTr("Finished, needs input or failed; checked every 30 s while the app runs")
+                checked: settings.notifyCode
+                onClicked: settings.notifyCode = checked
             }
 
             SectionHeader { text: qsTr("Account") }
 
+            DetailItem {
+                label: qsTr("Organization")
+                value: account.loggedIn ? account.name : qsTr("not connected")
+            }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Log out")
                 onClicked: remorse.execute(qsTr("Logging out"), function() {
-                    code.closeSession()
-                    claude.logout()
+                    account.logout()
                     pageStack.clear()
                     pageStack.push(Qt.resolvedUrl("LoginPage.qml"), {}, PageStackAction.Immediate)
                 })
@@ -90,7 +106,6 @@ Page {
                 text: qsTr("Source code")
                 onClicked: Qt.openUrlExternally("https://github.com/Roterfux/harbour-claudechat")
             }
-            Item { width: 1; height: Theme.paddingLarge }
         }
         VerticalScrollDecorator {}
     }

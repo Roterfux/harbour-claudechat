@@ -4,12 +4,16 @@
 #include <QScopedPointer>
 #include <sailfishapp.h>
 
-#include "claudeclient.h"
+#include "account.h"
+#include "appservice.h"
+#include "chatclient.h"
+#include "codeclient.h"
+#include "notifier.h"
+#include "settings.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "unknown"
 #endif
-#include "codeclient.h"
 
 int main(int argc, char *argv[])
 {
@@ -18,14 +22,25 @@ int main(int argc, char *argv[])
     app->setApplicationName(QStringLiteral("harbour-claudechat"));
     app->setApplicationVersion(QStringLiteral(APP_VERSION));
 
-    ClaudeClient client;
-    CodeClient code(&client);
+    Settings settings;
+    Account account(&settings);
+    ChatClient chats(&account, &settings);
+    CodeClient code(&account, &settings);
+    Notifier notifier;
+    AppService service;
+    service.registerOnBus();
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
-    view->rootContext()->setContextProperty(QStringLiteral("claude"), &client);
-    view->rootContext()->setContextProperty(QStringLiteral("code"), &code);
+    QQmlContext *ctx = view->rootContext();
+    ctx->setContextProperty(QStringLiteral("settings"), &settings);
+    ctx->setContextProperty(QStringLiteral("account"), &account);
+    ctx->setContextProperty(QStringLiteral("chats"), &chats);
+    ctx->setContextProperty(QStringLiteral("code"), &code);
+    ctx->setContextProperty(QStringLiteral("notifier"), &notifier);
+    ctx->setContextProperty(QStringLiteral("appService"), &service);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
 
+    account.connectAccount();
     return app->exec();
 }

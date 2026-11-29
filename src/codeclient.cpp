@@ -1,9 +1,9 @@
 #include "codeclient.h"
-#include "claudeclient.h"
+#include "account.h"
+#include "listmodel.h"
+#include "settings.h"
+#include "util.h"
 
-#include <algorithm>
-
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -11,23 +11,23 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
-#include <QUuid>
 
 namespace {
-
-const QString BaseUrl = QStringLiteral("https://claude.ai");
-const QByteArray UserAgent = QByteArrayLiteral(
-    "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0");
 
 QString str(const QVariantMap &m, const char *key)
 {
     return m.value(QLatin1String(key)).toString();
 }
 
-// Short one-line summary of a tool call (command, file, pattern, ...).
+QString eventId(const QVariantMap &ev)
+{
+    const QString uuid = str(ev, "uuid");
+    return uuid.isEmpty() ? str(ev, "id") : uuid;
+}
+
+// One line for a tool call (command, file, pattern, ...).
 QString toolSummary(const QVariantMap &block)
 {
     const QString name = str(block, "name");
@@ -43,6 +43,7 @@ QString toolSummary(const QVariantMap &block)
     return detail.isEmpty() ? name : name + QStringLiteral(": ") + detail;
 }
 
+// Text that is not meant for people (system reminders, command output tags).
 bool isTechnical(const QString &text)
 {
     const QString t = text.trimmed();
@@ -59,84 +60,66 @@ QVariantMap item(const QString &kind, const QString &text)
     return m;
 }
 
-// Saved events per session, next to the chat cache (removed on log out).
-QString eventsFile(const QString &sessionId)
+QVariantMap userEvent(const QString &sessionId, const QString &text)
 {
-    QString safe = sessionId;
-    safe.replace(QLatin1Char('/'), QLatin1Char('_'));
-    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-           + QStringLiteral("/chats/code-") + safe + QStringLiteral(".json");
+    QVariantMap message;
+    message[QStringLiteral("role")] = QStringLiteral("user");
+    message[QStringLiteral("content")] = text;
+    QVariantMap ev;
+    ev[QStringLiteral("uuid")] = Util::newUuid();
+    ev[QStringLiteral("session_id")] = sessionId;
+    ev[QStringLiteral("type")] = QStringLiteral("user");
+    ev[QStringLiteral("parent_tool_use_id")] = QVariant();
+    ev[QStringLiteral("message")] = message;
+    return ev;
+}
+
+QString eventsCache(const QString &id)
+{
+    return QStringLiteral("code-") + id;
 }
 
 } // namespace
 
-CodeClient::CodeClient(ClaudeClient *claude, QObject *parent)
-    : QObject(parent), m_claude(claude)
+CodeClient::CodeClient(Account *account, Settings *settings, QObject *parent)
+    : QObject(parent), m_account(account), m_settings(settings)
 {
-    // While a session is open, fetch new events now and then (the session
-    // keeps working in the cloud after a message was sent).
+    m_list = new ListModel({ QStringLiteral("id"), QStringLiteral("title"), QStringLiteral("status"),
+                             QStringLiteral("updatedAt"), QStringLiteral("unseen") }, QStringLiteral("id"), this);
+    m_messages = new ListModel({ QStringLiteral("kind"), QStringLiteral("fromUser"), QStringLiteral("text") },
+                               QString(), this);
+
+    // The open session keeps working in the cloud: fetch new events.
     m_poll.setInterval(4000);
     connect(&m_poll, &QTimer::timeout, this, [this]() { loadSession(true); });
-    // Watch all sessions in the background (also while the app is in the
-    // background) to notify when one stops running.
+    // All sessions: notice when one stops working.
     m_watch.setInterval(30000);
     connect(&m_watch, &QTimer::timeout, this, [this]() { fetchSessions(true); });
-    connect(m_claude, &ClaudeClient::loggedInChanged, this, [this]() {
-        if (m_claude->loggedIn()) {
-            refreshSessions();
+
+    connect(m_account, &Account::loggedInChanged, this, [this]() {
+        if (m_account->loggedIn()) {
+            fetchSessions(true);
             m_watch.start();
         } else {
             m_watch.stop();
-            m_lastStatus.clear();
+            m_poll.stop();
         }
     });
+    connect(m_account, &Account::loggedOut, this, &CodeClient::reset);
+    connect(m_settings, &Settings::seenChanged, this, &CodeClient::rebuildList);
+    connect(m_settings, &Settings::showToolsChanged, this, &CodeClient::rebuildMessages);
 }
 
-QNetworkRequest CodeClient::request(const QString &path, bool json) const
-{
-    QNetworkRequest req(QUrl(BaseUrl + path));
-    req.setRawHeader("Cookie", "sessionKey=" + m_claude->sessionKey().toUtf8());
-    req.setRawHeader("User-Agent", UserAgent);
-    req.setRawHeader("Accept", "application/json");
-    req.setRawHeader("anthropic-version", "2023-06-01");
-    req.setRawHeader("anthropic-beta", "ccr-byoc-2025-07-29");
-    req.setRawHeader("x-organization-uuid", m_claude->orgId().toUtf8());
-    req.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    if (json)
-        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    return req;
-}
+QObject *CodeClient::sessions() const { return m_list; }
+QObject *CodeClient::messages() const { return m_messages; }
 
-bool CodeClient::checkReply(QNetworkReply *reply, QByteArray *data, bool counted)
+void CodeClient::reset()
 {
-    reply->deleteLater();
-    if (counted)
-        setBusy(false);
-    const QByteArray body = reply->readAll();
-    if (data)
-        *data = body;
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    if (reply->error() == QNetworkReply::NoError && status >= 200 && status < 300) {
-        setError(QString());
-        return true;
-    }
-    QString msg = QJsonDocument::fromJson(body).object().value(QStringLiteral("error")).toObject()
-                      .value(QStringLiteral("message")).toString();
-    if (msg.isEmpty())
-        msg = status ? QStringLiteral("HTTP %1").arg(status) : reply->errorString();
-    if (status)
-        msg += QStringLiteral(" (HTTP %1, %2)").arg(status).arg(reply->url().path());
-    setError(msg);
-    return false;
-}
-
-void CodeClient::setBusy(bool on)
-{
-    const bool was = busy();
-    m_busy = qMax(0, m_busy + (on ? 1 : -1));
-    if (was != busy())
-        emit busyChanged();
+    close();
+    m_sessions.clear();
+    m_lastStatus.clear();
+    rebuildList();
+    setError(QString());
 }
 
 void CodeClient::setError(const QString &error)
@@ -147,34 +130,85 @@ void CodeClient::setError(const QString &error)
     emit errorChanged();
 }
 
-void CodeClient::refreshSessions()
+void CodeClient::setLoading(bool on)
+{
+    m_loading = on;
+    emit loadingChanged();
+}
+
+bool CodeClient::anyWorking() const
+{
+    for (const QVariant &v : m_sessions)
+        if (v.toMap().value(QStringLiteral("status")).toString() == QLatin1String("running"))
+            return true;
+    return false;
+}
+
+QString CodeClient::titleOf(const QString &id) const
+{
+    for (const QVariant &v : m_sessions)
+        if (v.toMap().value(QStringLiteral("id")).toString() == id)
+            return v.toMap().value(QStringLiteral("title")).toString();
+    return QString();
+}
+
+void CodeClient::markSeen(const QString &id)
+{
+    for (const QVariant &v : m_sessions) {
+        const QVariantMap s = v.toMap();
+        if (s.value(QStringLiteral("id")).toString() == id)
+            m_settings->markSeen(id, s.value(QStringLiteral("updatedAt")).toString());
+    }
+}
+
+void CodeClient::rebuildList()
+{
+    QVariantList shown;
+    for (const QVariant &v : m_sessions) {
+        QVariantMap s = v.toMap();
+        s[QStringLiteral("unseen")] = m_settings->isUnseen(s.value(QStringLiteral("id")).toString(),
+                                                           s.value(QStringLiteral("updatedAt")).toString());
+        shown << s;
+    }
+    m_list->setItems(shown);
+}
+
+void CodeClient::refresh()
 {
     fetchSessions(false);
 }
 
 void CodeClient::fetchSessions(bool quiet)
 {
-    if (m_claude->orgId().isEmpty())
+    if (m_account->org().isEmpty())
         return;
-    if (!quiet)
-        setBusy(true);
-    QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions?limit=50")));
+    if (m_sessions.isEmpty()) {
+        m_sessions = Util::readCache(QStringLiteral("sessions-") + m_account->org()).toList();
+        rebuildList();
+        emit sessionsChanged();
+    }
+    QNetworkReply *r = m_account->get(QStringLiteral("/v1/sessions?limit=50"), Account::Code, !quiet);
     connect(r, &QNetworkReply::finished, this, [this, r, quiet]() {
-        QByteArray data;
-        if (!checkReply(r, &data, !quiet))
+        const Account::Result res = m_account->finish(r, false);
+        if (!res.ok) {
+            if (!quiet)
+                setError(res.error);
             return;
-        const QJsonDocument doc = QJsonDocument::fromJson(data);
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(res.body);
         const QVariantList list = doc.isArray() ? doc.array().toVariantList()
                                                 : doc.object().value(QStringLiteral("data")).toArray().toVariantList();
-        m_sessions.clear();
+        QVariantList fresh;
         for (const QVariant &v : list) {
             const QVariantMap s = v.toMap();
             QVariantMap m;
-            m[QStringLiteral("id")] = str(s, "id");
+            const QString id = str(s, "id");
+            const QString status = str(s, "session_status");
+            m[QStringLiteral("id")] = id;
             m[QStringLiteral("title")] = str(s, "title");
-            m[QStringLiteral("status")] = str(s, "session_status");
+            m[QStringLiteral("status")] = status;
             m[QStringLiteral("updatedAt")] = str(s, "updated_at");
-            // Setup reused for new sessions: environment, repository, model.
+            // Setup that new sessions reuse: environment, repository, model.
             m[QStringLiteral("environmentId")] = str(s, "environment_id");
             const QVariantMap ctx = s.value(QStringLiteral("session_context")).toMap();
             m[QStringLiteral("model")] = ctx.value(QStringLiteral("model")).toString();
@@ -185,264 +219,266 @@ void CodeClient::fetchSessions(bool quiet)
                     break;
                 }
             }
-            m_sessions << m;
+            fresh << m;
 
-            const QString id = str(s, "id");
-            const QString status = str(s, "session_status");
             const QString before = m_lastStatus.value(id);
             if (before == QLatin1String("running") && status != before && !status.isEmpty())
                 emit sessionFinished(id, str(s, "title"), status);
             m_lastStatus.insert(id, status);
         }
-        std::sort(m_sessions.begin(), m_sessions.end(), [](const QVariant &a, const QVariant &b) {
-            return a.toMap().value(QStringLiteral("updatedAt")).toString()
-                   > b.toMap().value(QStringLiteral("updatedAt")).toString();
-        });
+        Util::sortByUpdated(fresh);
+        setError(QString());
+        m_settings->remember(fresh, QStringLiteral("id"));
+        if (fresh != m_sessions) {
+            m_sessions = fresh;
+            Util::writeCache(QStringLiteral("sessions-") + m_account->org(), m_sessions);
+        }
+        if (!m_id.isEmpty())
+            markSeen(m_id);   // the session on screen counts as seen
+        rebuildList();
         emit sessionsChanged();
     });
 }
 
-void CodeClient::openSession(const QString &id)
+void CodeClient::open(const QString &id)
 {
-    m_sessionId = id;
-    m_sessionTitle.clear();
-    m_sessionStatus.clear();
-    for (const QVariant &v : m_sessions) {
-        const QVariantMap s = v.toMap();
-        if (str(s, "id") == id) {
-            m_sessionTitle = str(s, "title");
-            m_sessionStatus = str(s, "status");
-        }
-    }
+    ++m_generation;
+    m_id = id;
+    m_title = titleOf(id);
+    m_status.clear();
+    for (const QVariant &v : m_sessions)
+        if (v.toMap().value(QStringLiteral("id")).toString() == id)
+            m_status = v.toMap().value(QStringLiteral("status")).toString();
     m_events.clear();
     m_eventIds.clear();
-    m_messages.clear();
     m_lastEventId.clear();
-    m_olderPending = 0;
-    m_oldestRequested.clear();
+    m_pages = 0;
+    setError(QString());
+    markSeen(id);
 
-    // Events saved on the last visit: show them at once and fetch only the
-    // events added since then.
-    QFile f(eventsFile(id));
-    if (f.open(QIODevice::ReadOnly)) {
-        const QVariantMap saved = QJsonDocument::fromJson(f.readAll()).toVariant().toMap();
-        m_lastEventId = saved.value(QStringLiteral("lastId")).toString();
+    // Events saved on the last visit: shown at once, only newer ones fetched.
+    const QVariantMap saved = Util::readCache(eventsCache(id)).toMap();
+    const QString savedLast = saved.value(QStringLiteral("lastId")).toString();
+    if (!savedLast.isEmpty()) {
         addEvents(saved.value(QStringLiteral("events")).toList());
+        m_lastEventId = savedLast;
     }
-    const bool haveSaved = !m_events.isEmpty() && !m_lastEventId.isEmpty();
-    if (!haveSaved) {
-        m_events.clear();
-        m_eventIds.clear();
-        m_messages.clear();
-        m_lastEventId.clear();
-    }
+    const bool haveSaved = !m_events.isEmpty();
+    rebuildMessages();
     emit sessionChanged();
-    emit messagesChanged();
-    setLoadingSession(!haveSaved);
+    setLoading(!haveSaved);
     loadSession(haveSaved);
-    // Long sessions saved by older versions may miss their oldest events.
+    // Sessions saved by versions before 0.13.1 may lack their oldest events.
     if (haveSaved && m_events.size() >= 500) {
-        const QVariantMap firstEv = m_events.first().toMap();
-        const QString firstId = str(firstEv, "id").isEmpty() ? str(firstEv, "uuid") : str(firstEv, "id");
-        if (!firstId.isEmpty()) {
-            ++m_olderPending;
-            loadOlderEvents(firstId);
+        const QString first = eventId(m_events.first().toMap());
+        if (!first.isEmpty()) {
+            ++m_pages;
+            loadOlder(first);
         }
     }
     m_poll.start();
 }
 
-void CodeClient::saveEvents()
-{
-    if (m_sessionId.isEmpty() || m_lastEventId.isEmpty())
-        return;
-    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/chats"));
-    QVariantMap saved;
-    saved[QStringLiteral("lastId")] = m_lastEventId;
-    saved[QStringLiteral("events")] = m_events;
-    QFile f(eventsFile(m_sessionId));
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        f.write(QJsonDocument::fromVariant(saved).toJson(QJsonDocument::Compact));
-        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    }
-}
-
-void CodeClient::setLoadingSession(bool on)
-{
-    if (m_loadingSession == on)
-        return;
-    m_loadingSession = on;
-    emit loadingSessionChanged();
-}
-
-void CodeClient::closeSession()
+void CodeClient::close()
 {
     m_poll.stop();
     saveEvents();
-    setLoadingSession(false);
-    m_sessionId.clear();
+    m_id.clear();
+    m_title.clear();
+    m_status.clear();
+    m_events.clear();
+    m_eventIds.clear();
+    m_lastEventId.clear();
+    m_messages->setItems(QVariantList());
+    m_loading = false;
+    emit loadingChanged();
     emit sessionChanged();
+}
+
+void CodeClient::reload()
+{
+    if (!m_id.isEmpty())
+        open(m_id);
+}
+
+void CodeClient::saveEvents()
+{
+    if (m_id.isEmpty() || m_lastEventId.isEmpty() || m_events.isEmpty())
+        return;
+    QVariantMap saved;
+    saved[QStringLiteral("lastId")] = m_lastEventId;
+    saved[QStringLiteral("events")] = m_events;
+    Util::writeCache(eventsCache(m_id), saved);
 }
 
 // Session details (title, status), then new events.
 void CodeClient::loadSession(bool quiet)
 {
-    if (m_sessionId.isEmpty())
+    if (m_id.isEmpty())
         return;
-    const QString id = m_sessionId;
-    if (!quiet)
-        setBusy(true);
-    QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions/") + id));
+    const QString id = m_id;
+    QNetworkReply *r = m_account->get(QStringLiteral("/v1/sessions/") + id, Account::Code, !quiet);
     connect(r, &QNetworkReply::finished, this, [this, r, id, quiet]() {
-        QByteArray data;
-        if (!checkReply(r, &data, !quiet) || id != m_sessionId) {
-            if (id == m_sessionId)
-                setLoadingSession(false);
+        const Account::Result res = m_account->finish(r, false);
+        if (id != m_id)
+            return;
+        if (!res.ok) {
+            if (!quiet)
+                setError(res.error);
+            if (m_pages == 0)
+                setLoading(false);
             return;
         }
-        const QJsonObject s = QJsonDocument::fromJson(data).object();
+        const QJsonObject s = QJsonDocument::fromJson(res.body).object();
         const QString title = s.value(QStringLiteral("title")).toString();
         const QString status = s.value(QStringLiteral("session_status")).toString();
-        if (m_sessionStatus == QLatin1String("running") && status != m_sessionStatus && !status.isEmpty()
-                && m_lastStatus.value(id) == QLatin1String("running"))
-            emit sessionFinished(id, title.isEmpty() ? m_sessionTitle : title, status);
-        if (!status.isEmpty())
+        if (!status.isEmpty() && status != m_status) {
+            const QString before = m_lastStatus.value(id);
             m_lastStatus.insert(id, status);
-        if (title != m_sessionTitle || status != m_sessionStatus) {
+            if (before == QLatin1String("running"))
+                emit sessionFinished(id, title.isEmpty() ? m_title : title, status);
+        }
+        if ((!title.isEmpty() && title != m_title) || status != m_status) {
             if (!title.isEmpty())
-                m_sessionTitle = title;
-            m_sessionStatus = status;
+                m_title = title;
+            m_status = status;
             emit sessionChanged();
         }
         loadEvents(m_lastEventId, quiet);
     });
 }
 
+// Pages of events after the newest known one. Without a cursor the server
+// may answer with the newest page, "has_more" then meaning older events:
+// those are fetched as well (loadOlder), or they would be missing.
 void CodeClient::loadEvents(const QString &afterId, bool quiet)
 {
-    const QString id = m_sessionId;
+    const QString id = m_id;
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("limit"), QStringLiteral("500"));
     if (!afterId.isEmpty())
         q.addQueryItem(QStringLiteral("after_id"), afterId);
-    if (!quiet)
-        setBusy(true);
-    QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
-                                         + q.toString(QUrl::FullyEncoded)));
-    const bool afterIdEmpty = afterId.isEmpty();
-    connect(r, &QNetworkReply::finished, this, [this, r, id, quiet, afterIdEmpty]() {
-        QByteArray data;
-        if (!checkReply(r, &data, !quiet) || id != m_sessionId) {
-            if (id == m_sessionId && m_olderPending == 0)
-                setLoadingSession(false);
+    QNetworkReply *r = m_account->get(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
+                                      + q.toString(QUrl::FullyEncoded), Account::Code, !quiet);
+    const bool fromStart = afterId.isEmpty();
+    ++m_pages;
+    connect(r, &QNetworkReply::finished, this, [this, r, id, quiet, fromStart]() {
+        const Account::Result res = m_account->finish(r, false);
+        if (id != m_id)
+            return;
+        if (!res.ok) {
+            if (!quiet)
+                setError(res.error);
+            pageDone();
             return;
         }
-        const QJsonObject page = QJsonDocument::fromJson(data).object();
+        const QJsonObject page = QJsonDocument::fromJson(res.body).object();
         const QVariantList events = page.value(QStringLiteral("data")).toArray().toVariantList();
-        addEvents(events);
-        if (m_loadingSession)
-            emit loadingSessionChanged();   // loadedEvents grew
-        const QString last = page.value(QStringLiteral("last_id")).toString();
         const QString first = page.value(QStringLiteral("first_id")).toString();
+        const QString last = page.value(QStringLiteral("last_id")).toString();
         const bool more = page.value(QStringLiteral("has_more")).toBool();
+        const int before = m_events.size();
+        addEvents(events);
         if (!last.isEmpty())
             m_lastEventId = last;
-        // Without a cursor the server may return the newest page, "has_more"
-        // then meaning older events: fetch those too (they would be lost).
-        if (afterIdEmpty && more && !first.isEmpty()) {
-            ++m_olderPending;
-            loadOlderEvents(first);
+        if (m_events.size() != before) {
+            rebuildMessages();
+            if (m_loading)
+                emit loadingChanged();   // loadedEvents grew
         }
-        if (more && !last.isEmpty() && !events.isEmpty()) {
+        if (fromStart && more && !first.isEmpty()) {
+            ++m_pages;
+            loadOlder(first);
+        }
+        if (more && !last.isEmpty() && !events.isEmpty())
             loadEvents(last, quiet);
-        } else {
-            if (m_olderPending == 0)
-                setLoadingSession(false);
-            if (!events.isEmpty())
-                saveEvents();
-        }
+        else if (!events.isEmpty())
+            saveEvents();
+        pageDone();
     });
 }
 
-// Older events before the given one; put in front of the known ones.
-void CodeClient::loadOlderEvents(const QString &beforeId)
+void CodeClient::loadOlder(const QString &beforeId)
 {
-    const QString id = m_sessionId;
+    const QString id = m_id;
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("limit"), QStringLiteral("500"));
     q.addQueryItem(QStringLiteral("before_id"), beforeId);
-    QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
-                                         + q.toString(QUrl::FullyEncoded)));
-    connect(r, &QNetworkReply::finished, this, [this, r, id]() {
-        r->deleteLater();
-        if (id != m_sessionId)
+    QNetworkReply *r = m_account->get(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
+                                      + q.toString(QUrl::FullyEncoded), Account::Code, false);
+    connect(r, &QNetworkReply::finished, this, [this, r, id, beforeId]() {
+        const Account::Result res = m_account->finish(r, false);
+        if (id != m_id)
             return;
-        const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         QVariantList older;
         QString first;
         bool more = false;
-        if (r->error() == QNetworkReply::NoError && status >= 200 && status < 300) {
-            const QJsonObject page = QJsonDocument::fromJson(r->readAll()).object();
+        if (res.ok) {
+            const QJsonObject page = QJsonDocument::fromJson(res.body).object();
             for (const QVariant &v : page.value(QStringLiteral("data")).toArray().toVariantList()) {
-                const QVariantMap ev = v.toMap();
-                const QString eid = str(ev, "uuid").isEmpty() ? str(ev, "id") : str(ev, "uuid");
+                const QString eid = eventId(v.toMap());
                 if (eid.isEmpty() || !m_eventIds.contains(eid))
-                    older << ev;
+                    older << v;
             }
             first = page.value(QStringLiteral("first_id")).toString();
             more = page.value(QStringLiteral("has_more")).toBool();
         }
         if (!older.isEmpty()) {
-            // Rebuild the display items in order: older events first.
             const QVariantList all = older + m_events;
             m_events.clear();
             m_eventIds.clear();
-            m_messages.clear();
             addEvents(all);
-            if (m_loadingSession)
-                emit loadingSessionChanged();
+            rebuildMessages();
+            if (m_loading)
+                emit loadingChanged();
+            if (more && !first.isEmpty() && first != beforeId) {
+                loadOlder(first);   // same page count: this request goes on
+                return;
+            }
+            saveEvents();
         }
-        if (!older.isEmpty() && more && !first.isEmpty() && first != m_oldestRequested) {
-            m_oldestRequested = first;
-            loadOlderEvents(first);
-            return;
-        }
-        m_oldestRequested.clear();
-        if (--m_olderPending <= 0) {
-            m_olderPending = 0;
-            setLoadingSession(false);
-            if (!older.isEmpty() || !m_events.isEmpty())
-                saveEvents();
-        }
+        pageDone();
     });
 }
 
-// Turns session events (Claude Code SDK messages) into display items:
-// user text, Claude's text, and one line per tool call.
+void CodeClient::pageDone()
+{
+    if (--m_pages <= 0) {
+        m_pages = 0;
+        if (m_loading)
+            setLoading(false);
+    }
+}
+
 void CodeClient::addEvents(const QVariantList &events)
 {
-    bool changed = false;
     for (const QVariant &v : events) {
         const QVariantMap ev = v.toMap();
-        QString eid = str(ev, "uuid");
-        if (eid.isEmpty())
-            eid = str(ev, "id");
+        const QString eid = eventId(ev);
         if (!eid.isEmpty()) {
             if (m_eventIds.contains(eid))
                 continue;
             m_eventIds << eid;
         }
         m_events << ev;
+    }
+}
 
+// Display items from the events (Claude Code SDK messages): your text,
+// Claude's text, one line per tool call (only with "show tool calls").
+void CodeClient::rebuildMessages()
+{
+    const bool tools = m_settings->showTools();
+    QVariantList shown;
+    for (const QVariant &v : m_events) {
+        const QVariantMap ev = v.toMap();
         const QString type = str(ev, "type");
         if (type != QLatin1String("user") && type != QLatin1String("assistant"))
             continue;
         const QVariant content = ev.value(QStringLiteral("message")).toMap().value(QStringLiteral("content"));
         if (content.type() == QVariant::String) {
-            if (!isTechnical(content.toString())) {
-                m_messages << item(type, content.toString());
-                changed = true;
-            }
+            if (!isTechnical(content.toString()))
+                shown << item(type, content.toString());
             continue;
         }
         QStringList texts;
@@ -452,54 +488,44 @@ void CodeClient::addEvents(const QVariantList &events)
             if (bt == QLatin1String("text")) {
                 if (!isTechnical(str(block, "text")))
                     texts << str(block, "text");
-            } else if (bt == QLatin1String("tool_use")) {
+            } else if (bt == QLatin1String("tool_use") && tools) {
                 if (!texts.isEmpty()) {
-                    m_messages << item(type, texts.join(QStringLiteral("\n\n")));
+                    shown << item(type, texts.join(QStringLiteral("\n\n")));
                     texts.clear();
                 }
-                m_messages << item(QStringLiteral("tool"), toolSummary(block));
+                shown << item(QStringLiteral("tool"), toolSummary(block));
             }
             // tool_result and thinking blocks are not shown.
         }
-        if (!texts.isEmpty() && !texts.join(QString()).trimmed().isEmpty())
-            m_messages << item(type, texts.join(QStringLiteral("\n\n")));
-        changed = true;
+        if (!texts.isEmpty())
+            shown << item(type, texts.join(QStringLiteral("\n\n")));
     }
-    if (changed)
-        emit messagesChanged();
+    m_messages->setItems(shown);
 }
 
 void CodeClient::send(const QString &text)
 {
     const QString msg = text.trimmed();
-    if (msg.isEmpty() || m_sessionId.isEmpty())
+    if (msg.isEmpty() || m_id.isEmpty())
         return;
-    QString uuid = QUuid::createUuid().toString();
-    uuid = uuid.mid(1, uuid.length() - 2);
-
-    QJsonObject message;
-    message[QStringLiteral("role")] = QStringLiteral("user");
-    message[QStringLiteral("content")] = msg;
-    QJsonObject ev;
-    ev[QStringLiteral("uuid")] = uuid;
-    ev[QStringLiteral("session_id")] = m_sessionId;
-    ev[QStringLiteral("type")] = QStringLiteral("user");
-    ev[QStringLiteral("parent_tool_use_id")] = QJsonValue::Null;
-    ev[QStringLiteral("message")] = message;
+    const QVariantMap ev = userEvent(m_id, msg);
     QJsonObject body;
-    body[QStringLiteral("events")] = QJsonArray() << ev;
+    body[QStringLiteral("events")] = QJsonArray() << QJsonObject::fromVariantMap(ev);
 
-    // Show it right away; the poll brings Claude's work.
-    m_messages << item(QStringLiteral("user"), msg);
-    m_eventIds << uuid;
-    emit messagesChanged();
+    // Shown at once; the poll brings Claude's work.
+    addEvents(QVariantList() << ev);
+    rebuildMessages();
 
-    setBusy(true);
-    QNetworkReply *r = m_nam.post(request(QStringLiteral("/v1/sessions/") + m_sessionId + QStringLiteral("/events"), true),
-                                  QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QNetworkReply *r = m_account->post(QStringLiteral("/v1/sessions/") + m_id + QStringLiteral("/events"),
+                                       QJsonDocument(body).toJson(QJsonDocument::Compact), Account::Code);
     connect(r, &QNetworkReply::finished, this, [this, r]() {
-        if (checkReply(r, nullptr))
+        const Account::Result res = m_account->finish(r, false);
+        if (res.ok) {
+            setError(QString());
             loadSession(true);
+        } else {
+            setError(res.error);
+        }
     });
 }
 
@@ -508,8 +534,9 @@ QVariantList CodeClient::repositories() const
     QVariantList list;
     QStringList seen;
     for (const QVariant &v : m_sessions) {   // newest first
-        const QString url = v.toMap().value(QStringLiteral("repoUrl")).toString();
-        if (url.isEmpty() || seen.contains(url))
+        const QVariantMap s = v.toMap();
+        const QString url = s.value(QStringLiteral("repoUrl")).toString();
+        if (url.isEmpty() || s.value(QStringLiteral("environmentId")).toString().isEmpty() || seen.contains(url))
             continue;
         seen << url;
         QString repo = url;
@@ -523,6 +550,8 @@ QVariantList CodeClient::repositories() const
     return list;
 }
 
+// A new session reuses environment and model of the newest session with the
+// same repository.
 void CodeClient::createSession(const QString &repoUrl, const QString &prompt)
 {
     const QString text = prompt.trimmed();
@@ -538,25 +567,13 @@ void CodeClient::createSession(const QString &repoUrl, const QString &prompt)
         }
     }
     if (tmpl.isEmpty()) {
-        setError(tr("No existing session with this repository to copy the setup from"));
+        setError(tr("No session with this repository to copy the setup from"));
         return;
     }
 
-    QString uuid = QUuid::createUuid().toString();
-    uuid = uuid.mid(1, uuid.length() - 2);
-    QJsonObject message;
-    message[QStringLiteral("role")] = QStringLiteral("user");
-    message[QStringLiteral("content")] = text;
-    QJsonObject data;
-    data[QStringLiteral("uuid")] = uuid;
-    data[QStringLiteral("session_id")] = QString();
-    data[QStringLiteral("type")] = QStringLiteral("user");
-    data[QStringLiteral("parent_tool_use_id")] = QJsonValue::Null;
-    data[QStringLiteral("message")] = message;
     QJsonObject event;
     event[QStringLiteral("type")] = QStringLiteral("event");
-    event[QStringLiteral("data")] = data;
-
+    event[QStringLiteral("data")] = QJsonObject::fromVariantMap(userEvent(QString(), text));
     QJsonObject source;
     source[QStringLiteral("type")] = QStringLiteral("git_repository");
     source[QStringLiteral("url")] = repoUrl;
@@ -564,21 +581,22 @@ void CodeClient::createSession(const QString &repoUrl, const QString &prompt)
     ctx[QStringLiteral("sources")] = QJsonArray() << source;
     if (!tmpl.value(QStringLiteral("model")).toString().isEmpty())
         ctx[QStringLiteral("model")] = tmpl.value(QStringLiteral("model")).toString();
-
     QJsonObject body;
     body[QStringLiteral("title")] = text.left(60).simplified();
     body[QStringLiteral("events")] = QJsonArray() << event;
     body[QStringLiteral("session_context")] = ctx;
     body[QStringLiteral("environment_id")] = tmpl.value(QStringLiteral("environmentId")).toString();
 
-    setBusy(true);
-    QNetworkReply *r = m_nam.post(request(QStringLiteral("/v1/sessions"), true),
-                                  QJsonDocument(body).toJson(QJsonDocument::Compact));
+    setError(QString());
+    QNetworkReply *r = m_account->post(QStringLiteral("/v1/sessions"),
+                                       QJsonDocument(body).toJson(QJsonDocument::Compact), Account::Code);
     connect(r, &QNetworkReply::finished, this, [this, r]() {
-        QByteArray data;
-        if (!checkReply(r, &data))
+        const Account::Result res = m_account->finish(r, false);
+        if (!res.ok) {
+            setError(res.error);
             return;
-        const QString id = QJsonDocument::fromJson(data).object().value(QStringLiteral("id")).toString();
+        }
+        const QString id = QJsonDocument::fromJson(res.body).object().value(QStringLiteral("id")).toString();
         if (id.isEmpty()) {
             setError(tr("Session created, but no id in the answer"));
             return;
@@ -588,13 +606,13 @@ void CodeClient::createSession(const QString &repoUrl, const QString &prompt)
     });
 }
 
+// Code sessions take text only: a text file goes into the message as a
+// code block.
 QString CodeClient::fileAsCodeBlock(const QString &filePath)
 {
-    QString path = filePath;
-    if (path.startsWith(QLatin1String("file://")))
-        path = QUrl(path).toLocalFile();
-    QFile f(path);
+    const QString path = Util::localPath(filePath);
     const QString name = QFileInfo(path).fileName();
+    QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         setError(tr("Cannot read %1").arg(name));
         return QString();

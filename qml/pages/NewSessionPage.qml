@@ -1,25 +1,24 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// Start a new Claude Code session: pick a repository (from existing
-// sessions, whose environment is reused) and write the first message.
+// New Claude Code session: pick a repository (from earlier sessions, whose
+// environment is reused) and write the first message. Stays open until the
+// session exists (errors stay visible), then turns into that session.
 Page {
-    id: dialog
+    id: page
     allowedOrientations: Orientation.All
     property var repos: code.repositories()
     property string repoUrl: repos.length > 0 ? repos[0].url : ""
     property bool starting: false
 
-    // Stays open until the session exists (errors stay visible), then
-    // replaces itself with the new session.
     Connections {
         target: code
         onSessionCreated: {
-            dialog.starting = false
-            code.openSession(sessionUuid)
-            pageStack.replace(Qt.resolvedUrl("CodeSessionPage.qml"))
+            page.starting = false
+            code.open(sessionUuid)
+            pageStack.replace(Qt.resolvedUrl("CodePage.qml"))
         }
-        onErrorChanged: if (code.error !== "") dialog.starting = false
+        onErrorChanged: if (code.error !== "") page.starting = false
     }
 
     SilicaFlickable {
@@ -34,22 +33,21 @@ Page {
             PageHeader { title: qsTr("New Code session") }
 
             ComboBox {
-                id: repoBox
                 width: parent.width
                 label: qsTr("Repository")
-                visible: dialog.repos.length > 0
+                visible: page.repos.length > 0
                 menu: ContextMenu {
                     Repeater {
-                        model: dialog.repos
+                        model: page.repos
                         MenuItem {
                             text: modelData.repo
-                            onClicked: dialog.repoUrl = modelData.url
+                            onClicked: page.repoUrl = modelData.url
                         }
                     }
                 }
             }
             Label {
-                visible: dialog.repos.length === 0
+                visible: page.repos.length === 0
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.Wrap
@@ -68,16 +66,16 @@ Page {
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: dialog.starting ? qsTr("Starting...") : qsTr("Start session")
-                enabled: !dialog.starting && dialog.repoUrl !== "" && prompt.text.trim() !== ""
+                text: page.starting ? qsTr("Starting...") : qsTr("Start session")
+                enabled: !page.starting && page.repoUrl !== "" && prompt.text.trim() !== ""
                 onClicked: {
-                    dialog.starting = true
-                    code.createSession(dialog.repoUrl, prompt.text)
+                    page.starting = true
+                    code.createSession(page.repoUrl, prompt.text)
                 }
             }
 
             Label {
-                visible: code.error !== "" && !dialog.starting
+                visible: code.error !== "" && !page.starting
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.Wrap
