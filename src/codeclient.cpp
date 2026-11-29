@@ -218,6 +218,8 @@ void CodeClient::openSession(const QString &id)
     m_eventIds.clear();
     m_messages.clear();
     m_lastEventId.clear();
+    m_olderPending = 0;
+    m_oldestRequested.clear();
 
     // Events saved on the last visit: show them at once and fetch only the
     // events added since then.
@@ -238,6 +240,15 @@ void CodeClient::openSession(const QString &id)
     emit messagesChanged();
     setLoadingSession(!haveSaved);
     loadSession(haveSaved);
+    // Long sessions saved by older versions may miss their oldest events.
+    if (haveSaved && m_events.size() >= 500) {
+        const QVariantMap firstEv = m_events.first().toMap();
+        const QString firstId = str(firstEv, "id").isEmpty() ? str(firstEv, "uuid") : str(firstEv, "id");
+        if (!firstId.isEmpty()) {
+            ++m_olderPending;
+            loadOlderEvents(firstId);
+        }
+    }
     m_poll.start();
 }
 
@@ -318,10 +329,11 @@ void CodeClient::loadEvents(const QString &afterId, bool quiet)
         setBusy(true);
     QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
                                          + q.toString(QUrl::FullyEncoded)));
-    connect(r, &QNetworkReply::finished, this, [this, r, id, quiet]() {
+    const bool afterIdEmpty = afterId.isEmpty();
+    connect(r, &QNetworkReply::finished, this, [this, r, id, quiet, afterIdEmpty]() {
         QByteArray data;
         if (!checkReply(r, &data, !quiet) || id != m_sessionId) {
-            if (id == m_sessionId)
+            if (id == m_sessionId && m_olderPending == 0)
                 setLoadingSession(false);
             return;
         }
@@ -331,13 +343,75 @@ void CodeClient::loadEvents(const QString &afterId, bool quiet)
         if (m_loadingSession)
             emit loadingSessionChanged();   // loadedEvents grew
         const QString last = page.value(QStringLiteral("last_id")).toString();
+        const QString first = page.value(QStringLiteral("first_id")).toString();
+        const bool more = page.value(QStringLiteral("has_more")).toBool();
         if (!last.isEmpty())
             m_lastEventId = last;
-        if (page.value(QStringLiteral("has_more")).toBool() && !last.isEmpty()) {
+        // Without a cursor the server may return the newest page, "has_more"
+        // then meaning older events: fetch those too (they would be lost).
+        if (afterIdEmpty && more && !first.isEmpty()) {
+            ++m_olderPending;
+            loadOlderEvents(first);
+        }
+        if (more && !last.isEmpty() && !events.isEmpty()) {
             loadEvents(last, quiet);
         } else {
-            setLoadingSession(false);
+            if (m_olderPending == 0)
+                setLoadingSession(false);
             if (!events.isEmpty())
+                saveEvents();
+        }
+    });
+}
+
+// Older events before the given one; put in front of the known ones.
+void CodeClient::loadOlderEvents(const QString &beforeId)
+{
+    const QString id = m_sessionId;
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("limit"), QStringLiteral("500"));
+    q.addQueryItem(QStringLiteral("before_id"), beforeId);
+    QNetworkReply *r = m_nam.get(request(QStringLiteral("/v1/sessions/") + id + QStringLiteral("/events?")
+                                         + q.toString(QUrl::FullyEncoded)));
+    connect(r, &QNetworkReply::finished, this, [this, r, id]() {
+        r->deleteLater();
+        if (id != m_sessionId)
+            return;
+        const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QVariantList older;
+        QString first;
+        bool more = false;
+        if (r->error() == QNetworkReply::NoError && status >= 200 && status < 300) {
+            const QJsonObject page = QJsonDocument::fromJson(r->readAll()).object();
+            for (const QVariant &v : page.value(QStringLiteral("data")).toArray().toVariantList()) {
+                const QVariantMap ev = v.toMap();
+                const QString eid = str(ev, "uuid").isEmpty() ? str(ev, "id") : str(ev, "uuid");
+                if (eid.isEmpty() || !m_eventIds.contains(eid))
+                    older << ev;
+            }
+            first = page.value(QStringLiteral("first_id")).toString();
+            more = page.value(QStringLiteral("has_more")).toBool();
+        }
+        if (!older.isEmpty()) {
+            // Rebuild the display items in order: older events first.
+            const QVariantList all = older + m_events;
+            m_events.clear();
+            m_eventIds.clear();
+            m_messages.clear();
+            addEvents(all);
+            if (m_loadingSession)
+                emit loadingSessionChanged();
+        }
+        if (!older.isEmpty() && more && !first.isEmpty() && first != m_oldestRequested) {
+            m_oldestRequested = first;
+            loadOlderEvents(first);
+            return;
+        }
+        m_oldestRequested.clear();
+        if (--m_olderPending <= 0) {
+            m_olderPending = 0;
+            setLoadingSession(false);
+            if (!older.isEmpty() || !m_events.isEmpty())
                 saveEvents();
         }
     });

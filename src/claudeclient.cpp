@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimeZone>
+#include <QTimer>
 #include <QUrl>
 #include <QUuid>
 
@@ -37,18 +38,91 @@ QString newUuid()
     return s.mid(1, s.length() - 2);
 }
 
-// Text of a chat message: the "text" blocks of "content", else legacy "text".
+QString jstr(const QJsonObject &o, const char *key)
+{
+    return o.value(QLatin1String(key)).toString();
+}
+
+// Short text as inline markdown code (no backticks inside).
+QString inlineCode(QString text)
+{
+    text.replace(QLatin1Char('`'), QLatin1Char('\''));
+    return QLatin1Char('`') + text + QLatin1Char('`');
+}
+
+// File content as a markdown code block (fence longer than any inside).
+QString codeBlock(const QString &text, const QString &lang)
+{
+    QString fence = QStringLiteral("```");
+    while (text.contains(fence))
+        fence += QLatin1Char('`');
+    return fence + lang + QLatin1Char('\n') + text + QLatin1Char('\n') + fence;
+}
+
+// A tool call inside an answer: artifacts and created files are shown with
+// their content, other tools as one short line.
+QString toolBlockText(const QJsonObject &block)
+{
+    const QString name = jstr(block, "name");
+    const QJsonObject in = block.value(QStringLiteral("input")).toObject();
+    if (name == QLatin1String("artifacts")) {
+        const QString cmd = jstr(in, "command");
+        const QString title = jstr(in, "title").isEmpty() ? jstr(in, "id") : jstr(in, "title");
+        const QString content = jstr(in, "content");
+        if ((cmd == QLatin1String("create") || cmd == QLatin1String("rewrite")) && !content.isEmpty()) {
+            const QString type = jstr(in, "type");
+            const QString body = type == QLatin1String("text/markdown") ? content
+                                 : codeBlock(content, jstr(in, "language"));
+            return QStringLiteral("**%1**\n\n%2").arg(title, body);
+        }
+        return QObject::tr("Artifact changed: %1").arg(inlineCode(title));
+    }
+    if (name == QLatin1String("create_file") && !jstr(in, "file_text").isEmpty()) {
+        const QString path = jstr(in, "path");
+        const QString ext = path.mid(path.lastIndexOf(QLatin1Char('.')) + 1);
+        return QStringLiteral("**%1**\n\n%2").arg(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1),
+                                                   ext == QLatin1String("md") ? jstr(in, "file_text")
+                                                                              : codeBlock(jstr(in, "file_text"), ext));
+    }
+    static const char *keys[] = { "query", "url", "path", "command", "description", nullptr };
+    QString detail;
+    for (int i = 0; keys[i] && detail.isEmpty(); ++i)
+        detail = jstr(in, keys[i]).simplified();
+    if (detail.length() > 80)
+        detail = detail.left(77) + QStringLiteral("...");
+    return QStringLiteral("\u2699 ") + inlineCode(detail.isEmpty() ? name : name + QStringLiteral(": ") + detail);
+}
+
+// Text of a chat message: its text blocks, artifacts and tool calls in order
+// (thinking and tool results left out), else legacy "text"; plus the names
+// of attached files.
 QString messageText(const QJsonObject &m)
 {
     QStringList parts;
     const QJsonArray content = m.value(QStringLiteral("content")).toArray();
     for (const QJsonValue &v : content) {
         const QJsonObject block = v.toObject();
-        if (block.value(QStringLiteral("type")).toString() == QLatin1String("text"))
-            parts << block.value(QStringLiteral("text")).toString();
+        const QString type = jstr(block, "type");
+        if (type == QLatin1String("text")) {
+            if (!jstr(block, "text").trimmed().isEmpty())
+                parts << jstr(block, "text");
+        } else if (type == QLatin1String("tool_use")) {
+            parts << toolBlockText(block);
+        }
     }
-    if (parts.isEmpty())
-        return m.value(QStringLiteral("text")).toString();
+    if (parts.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
+        parts << jstr(m, "text");
+    QStringList files;
+    for (const char *key : { "attachments", "files", "files_v2" }) {
+        const QJsonArray list = m.value(QLatin1String(key)).toArray();
+        for (const QJsonValue &v : list) {
+            const QString n = jstr(v.toObject(), "file_name");
+            if (!n.isEmpty() && !files.contains(n))
+                files << n;
+        }
+    }
+    if (!files.isEmpty())
+        parts << QObject::tr("Attached: %1").arg(inlineCode(files.join(QStringLiteral(", "))));
     return parts.join(QStringLiteral("\n\n"));
 }
 
@@ -443,6 +517,7 @@ void ClaudeClient::openConversation(const QString &uuid)
     }
     m_leafId.clear();
     m_messages.clear();
+    m_expectCount = 0;
     // Saved copy: shown at once if unchanged (see below), otherwise only as
     // the offline fallback while the chat loads.
     const QVariantMap cached = readCache(QStringLiteral("chat-") + uuid).toMap();
@@ -546,6 +621,20 @@ void ClaudeClient::loadConversation()
             return;
         }
         const QVariantMap cache = conversationCopy(QJsonDocument::fromJson(data).object());
+        // Just answered, but claude.ai has not stored the answer yet: keep
+        // what is on screen and ask again shortly (else the answer vanishes).
+        if (m_expectCount > 0 && cache.value(QStringLiteral("messages")).toList().size() < m_expectCount
+                && m_reloadTries < 5) {
+            ++m_reloadTries;
+            setLoadingChat(false);
+            QTimer::singleShot(1500, this, [this, id]() {
+                if (id == m_conversationId && m_stream.isNull())
+                    loadConversation();
+            });
+            return;
+        }
+        m_expectCount = 0;
+        m_reloadTries = 0;
         m_conversationName = cache.value(QStringLiteral("name")).toString();
         m_leafId = cache.value(QStringLiteral("leaf")).toString();
         const QVariantList fresh = cache.value(QStringLiteral("messages")).toList();
@@ -807,6 +896,7 @@ void ClaudeClient::startCompletion(const QString &text, const QVariantList &atta
                 emit answerFinished(m_conversationName, m_streamText);
             refreshUsage();
         }
+        const bool answered = !m_streamText.isEmpty();
         m_streamText.clear();
         emit streamTextChanged();
 
@@ -815,6 +905,8 @@ void ClaudeClient::startCompletion(const QString &text, const QVariantList &atta
             m_pendingPrompt.clear();
         }
         // Reload for the real message ids (needed as parent of the next message).
+        m_expectCount = answered ? m_messages.size() : 0;
+        m_reloadTries = 0;
         loadConversation();
         refreshConversations();
     });
