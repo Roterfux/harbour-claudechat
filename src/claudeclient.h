@@ -140,6 +140,8 @@ private:
     qreal m_textScale = 0.85;
     qreal m_loadProgress = -1;   // 0..1, -1 = unknown
     QVariantList m_cachedMessages;   // shown only if loading fails
+    int m_expectCount = 0;   // messages a reload must have (after an answer)
+    int m_reloadTries = 0;
     void setLoadingChat(bool on);
     void prefetchRecent();
     void saveSeen();

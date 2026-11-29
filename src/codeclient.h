@@ -73,6 +73,7 @@ private:
     void fetchSessions(bool quiet);
     void loadEvents(const QString &afterId, bool quiet);
     void addEvents(const QVariantList &events);
+    void loadOlderEvents(const QString &beforeId);
 
     ClaudeClient *m_claude;
     QNetworkAccessManager m_nam;
@@ -90,6 +91,8 @@ private:
     QVariantList m_messages;    // display items built from m_events
     bool m_loadingSession = false;
     QString m_lastEventId;      // position in the server's event list
+    int m_olderPending = 0;     // older-page fetches still running
+    QString m_oldestRequested;
     void saveEvents();
     void setLoadingSession(bool on);
 };
