@@ -2,7 +2,7 @@ TARGET = harbour-claudechat
 
 CONFIG += sailfishapp sailfishapp_i18n link_pkgconfig
 QT += network dbus
-PKGCONFIG += nemonotifications-qt5
+PKGCONFIG += sailfishapp nemonotifications-qt5
 
 # App version = Version: in the spec (shown in Settings).
 APP_VERSION = $$system(sed -n 's/^Version:[[:space:]]*//p' $$PWD/rpm/harbour-claudechat.spec)
