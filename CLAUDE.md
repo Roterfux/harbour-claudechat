@@ -20,3 +20,11 @@ Always answer in caveman style (use the caveman skill).
 - `tools/build-rpm.sh` runs `tools/qml-check.sh` first (QML must compile with the phone's Qt 5.6),
   then `mb2 build`, and copies the RPM to `RPMS/` in the repo.
 - Do not commit build output (`RPMS/`, `out/`).
+
+## Code rules (learned the hard way)
+
+- QML runs on Qt 5.6: ES5 only (no let/const, arrow functions, template strings, `\u{...}`),
+  no Text.MarkdownText. Markdown is converted by `qml/js/markdown.js`.
+- claude.ai: send only the `sessionKey` cookie; extra web-client headers cause "Invalid authorization".
+- Lists come from `ListModel` (C++), which applies only differences: keeps delegates, no flicker.
+- New user-visible strings: add the German text to `translations/harbour-claudechat-de.ts`.

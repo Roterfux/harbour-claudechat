@@ -1,11 +1,11 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// "Claude is working" line: spinning indicator plus text.
+// "Claude is working" line: small spinner and text. No height when idle.
 Item {
     id: root
     property bool running: false
-    property string text: qsTr("Claude is working...")
+    property string text: ""
 
     width: parent ? parent.width : 0
     height: running ? Theme.itemSizeSmall : 0

@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.roterfux.harbour-claudechat
+Exec=/usr/bin/sailjail -p harbour-claudechat.desktop /usr/bin/harbour-claudechat

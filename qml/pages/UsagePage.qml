@@ -1,25 +1,14 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../js/util.js" as Util
 
-// Plan usage limits of the claude.ai account: one bar per limit window
-// (5-hour session, weekly, weekly per model) with the reset time.
+// Plan usage limits: one bar per window (5-hour session, weekly, weekly per
+// model) with the reset time.
 Page {
     id: page
     allowedOrientations: Orientation.All
 
-    Component.onCompleted: claude.refreshUsage()
-
-    function resetText(iso) {
-        if (!iso) return ""
-        var d = new Date(iso)
-        if (isNaN(d.getTime())) return ""
-        var mins = Math.round((d.getTime() - Date.now()) / 60000)
-        var when = Qt.formatDateTime(d, "ddd hh:mm")
-        if (mins <= 0) return qsTr("Resets now")
-        if (mins < 60) return qsTr("Resets in %1 min (%2)").arg(mins).arg(when)
-        if (mins < 48 * 60) return qsTr("Resets in %1 h %2 min (%3)").arg(Math.floor(mins / 60)).arg(mins % 60).arg(when)
-        return qsTr("Resets %1").arg(when)
-    }
+    Component.onCompleted: account.refreshUsage()
 
     SilicaFlickable {
         anchors.fill: parent
@@ -28,7 +17,7 @@ Page {
         PullDownMenu {
             MenuItem {
                 text: qsTr("Refresh")
-                onClicked: claude.refreshUsage()
+                onClicked: account.refreshUsage()
             }
         }
 
@@ -39,11 +28,11 @@ Page {
 
             PageHeader {
                 title: qsTr("Usage")
-                description: claude.account
+                description: account.name
             }
 
             Repeater {
-                model: claude.usage
+                model: account.usage
                 Column {
                     width: col.width
                     ProgressBar {
@@ -59,7 +48,7 @@ Page {
                         x: Theme.horizontalPageMargin
                         width: parent.width - 2 * Theme.horizontalPageMargin
                         visible: text !== ""
-                        text: page.resetText(modelData.resetsAt)
+                        text: Util.resetText(modelData.resetsAt)
                         font.pixelSize: Theme.fontSizeExtraSmall
                         color: Theme.secondaryColor
                         horizontalAlignment: Text.AlignHCenter
@@ -68,12 +57,12 @@ Page {
             }
 
             Label {
-                visible: claude.usageError !== ""
+                visible: account.usageError !== ""
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.Wrap
                 color: Theme.highlightColor
-                text: qsTr("Usage not available: %1").arg(claude.usageError)
+                text: qsTr("Usage not available: %1").arg(account.usageError)
             }
         }
         VerticalScrollDecorator {}

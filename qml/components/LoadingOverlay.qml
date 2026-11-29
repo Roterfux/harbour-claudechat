@@ -1,13 +1,13 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// Centered "loading" view while a chat/session loads before it is shown:
-// progress bar (percent when known, else running bar) and text.
+// Centered "loading" view while a chat or session loads for the first time:
+// percent bar when the size is known, else a running bar; and a text.
 Column {
     id: overlay
     property bool active: false
     property real progress: -1     // 0..1, -1 = unknown
-    property string text: qsTr("Loading...")
+    property string text: ""
 
     anchors.centerIn: parent
     width: parent.width
