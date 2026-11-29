@@ -1,0 +1,793 @@
+#include "chatclient.h"
+#include "account.h"
+#include "listmodel.h"
+#include "settings.h"
+#include "util.h"
+
+#include <algorithm>
+
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QHttpMultiPart>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMimeDatabase>
+#include <QNetworkReply>
+#include <QTimeZone>
+#include <QTimer>
+
+namespace {
+
+const QString RootParent = QStringLiteral("00000000-0000-4000-8000-000000000000");
+const QString ChatQuery = QStringLiteral("?tree=False&rendering_mode=messages");
+
+QString jstr(const QJsonObject &o, const char *key)
+{
+    return o.value(QLatin1String(key)).toString();
+}
+
+// Short text as inline Markdown code (keeps "_" in names from turning italic).
+QString inlineCode(QString text)
+{
+    text.replace(QLatin1Char('`'), QLatin1Char('\''));
+    return QLatin1Char('`') + text + QLatin1Char('`');
+}
+
+// File content as a Markdown code block (fence longer than any inside).
+QString codeBlock(const QString &text, const QString &lang)
+{
+    QString fence = QStringLiteral("```");
+    while (text.contains(fence))
+        fence += QLatin1Char('`');
+    return fence + lang + QLatin1Char('\n') + text + QLatin1Char('\n') + fence;
+}
+
+// A tool call in an answer: artifacts and created files with their content,
+// any other tool as one short line.
+QString toolText(const QJsonObject &block)
+{
+    const QString name = jstr(block, "name");
+    const QJsonObject in = block.value(QStringLiteral("input")).toObject();
+    if (name == QLatin1String("artifacts")) {
+        const QString cmd = jstr(in, "command");
+        const QString title = jstr(in, "title").isEmpty() ? jstr(in, "id") : jstr(in, "title");
+        const QString content = jstr(in, "content");
+        if ((cmd == QLatin1String("create") || cmd == QLatin1String("rewrite")) && !content.isEmpty()) {
+            const QString body = jstr(in, "type") == QLatin1String("text/markdown")
+                                 ? content : codeBlock(content, jstr(in, "language"));
+            return QStringLiteral("**%1**\n\n%2").arg(title, body);
+        }
+        return ChatClient::tr("Artifact changed: %1").arg(inlineCode(title));
+    }
+    if (name == QLatin1String("create_file") && !jstr(in, "file_text").isEmpty()) {
+        const QString path = jstr(in, "path");
+        const QString file = path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+        const QString ext = file.mid(file.lastIndexOf(QLatin1Char('.')) + 1);
+        const QString text = jstr(in, "file_text");
+        return QStringLiteral("**%1**\n\n%2").arg(file, ext == QLatin1String("md") ? text : codeBlock(text, ext));
+    }
+    static const char *keys[] = { "query", "url", "path", "command", "description", nullptr };
+    QString detail;
+    for (int i = 0; keys[i] && detail.isEmpty(); ++i)
+        detail = jstr(in, keys[i]).simplified();
+    if (detail.length() > 80)
+        detail = detail.left(77) + QStringLiteral("...");
+    return QStringLiteral("⚙ ") + inlineCode(detail.isEmpty() ? name : name + QStringLiteral(": ") + detail);
+}
+
+// Text of a message: text blocks, artifacts and tool calls in order (thinking
+// and tool results left out), else the old "text" field; plus attached files.
+QString messageText(const QJsonObject &m)
+{
+    QStringList parts;
+    const QJsonArray content = m.value(QStringLiteral("content")).toArray();
+    for (const QJsonValue &v : content) {
+        const QJsonObject block = v.toObject();
+        const QString type = jstr(block, "type");
+        if (type == QLatin1String("text")) {
+            if (!jstr(block, "text").trimmed().isEmpty())
+                parts << jstr(block, "text");
+        } else if (type == QLatin1String("tool_use")) {
+            parts << toolText(block);
+        }
+    }
+    if (parts.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
+        parts << jstr(m, "text");
+    QStringList files;
+    for (const char *key : { "attachments", "files", "files_v2" }) {
+        const QJsonArray list = m.value(QLatin1String(key)).toArray();
+        for (const QJsonValue &v : list) {
+            const QString n = jstr(v.toObject(), "file_name");
+            if (!n.isEmpty() && !files.contains(n))
+                files << n;
+        }
+    }
+    if (!files.isEmpty())
+        parts << ChatClient::tr("Attached: %1").arg(inlineCode(files.join(QStringLiteral(", "))));
+    return parts.join(QStringLiteral("\n\n"));
+}
+
+QVariantMap message(const QString &uuid, bool fromUser, const QString &text)
+{
+    QVariantMap m;
+    m[QStringLiteral("uuid")] = uuid;
+    m[QStringLiteral("fromUser")] = fromUser;
+    m[QStringLiteral("text")] = text;
+    return m;
+}
+
+// The current branch (leaf back to the root) as the saved-copy map
+// { name, leaf, updatedAt, messages }.
+QVariantMap chatCopy(const QJsonObject &conv)
+{
+    QString leaf = jstr(conv, "current_leaf_message_uuid");
+    QHash<QString, QJsonObject> byId;
+    QList<QJsonObject> ordered;
+    for (const QJsonValue &v : conv.value(QStringLiteral("chat_messages")).toArray()) {
+        const QJsonObject m = v.toObject();
+        byId.insert(jstr(m, "uuid"), m);
+        ordered << m;
+    }
+    QList<QJsonObject> branch;
+    if (!leaf.isEmpty() && byId.contains(leaf)) {
+        QString cur = leaf;
+        while (byId.contains(cur) && branch.size() <= byId.size()) {
+            const QJsonObject m = byId.value(cur);
+            branch.prepend(m);
+            cur = jstr(m, "parent_message_uuid");
+        }
+    } else {
+        std::sort(ordered.begin(), ordered.end(), [](const QJsonObject &a, const QJsonObject &b) {
+            return a.value(QStringLiteral("index")).toInt() < b.value(QStringLiteral("index")).toInt();
+        });
+        branch = ordered;
+        if (!branch.isEmpty())
+            leaf = jstr(branch.last(), "uuid");
+    }
+    QVariantList messages;
+    for (const QJsonObject &m : branch)
+        messages << message(jstr(m, "uuid"), jstr(m, "sender") == QLatin1String("human"), messageText(m));
+    QVariantMap copy;
+    copy[QStringLiteral("name")] = jstr(conv, "name");
+    copy[QStringLiteral("leaf")] = leaf;
+    copy[QStringLiteral("updatedAt")] = jstr(conv, "updated_at");
+    copy[QStringLiteral("messages")] = messages;
+    return copy;
+}
+
+// What Claude is doing while no text comes (tools, thinking).
+QString toolStatus(const QString &name)
+{
+    if (name == QLatin1String("web_search"))
+        return ChatClient::tr("Searching the web...");
+    if (name == QLatin1String("web_fetch"))
+        return ChatClient::tr("Reading a web page...");
+    if (name == QLatin1String("artifacts") || name == QLatin1String("create_file"))
+        return ChatClient::tr("Writing a document...");
+    if (name.contains(QLatin1String("search")))
+        return ChatClient::tr("Searching...");
+    return ChatClient::tr("Using %1...").arg(name);
+}
+
+} // namespace
+
+ChatClient::ChatClient(Account *account, Settings *settings, QObject *parent)
+    : QObject(parent), m_account(account), m_settings(settings)
+{
+    m_list = new ListModel({ QStringLiteral("uuid"), QStringLiteral("name"), QStringLiteral("updatedAt"),
+                             QStringLiteral("unseen") }, QStringLiteral("uuid"), this);
+    m_messages = new ListModel({ QStringLiteral("uuid"), QStringLiteral("fromUser"), QStringLiteral("text") },
+                               QString(), this);
+
+    connect(m_settings, &Settings::seenChanged, this, &ChatClient::rebuildList);
+    connect(m_account, &Account::loggedInChanged, this, [this]() {
+        if (m_account->loggedIn())
+            refresh();
+    });
+    connect(m_account, &Account::loggedOut, this, &ChatClient::reset);
+}
+
+QObject *ChatClient::conversations() const { return m_list; }
+QObject *ChatClient::messages() const { return m_messages; }
+
+QString ChatClient::orgPath() const
+{
+    return QStringLiteral("/api/organizations/") + m_account->org();
+}
+
+void ChatClient::setError(const QString &error)
+{
+    if (m_error == error)
+        return;
+    m_error = error;
+    emit errorChanged();
+}
+
+void ChatClient::setLoading(bool on)
+{
+    if (m_loading == on && m_progress < 0)
+        return;
+    m_loading = on;
+    m_progress = -1;
+    emit loadingChanged();
+}
+
+void ChatClient::setMessages(const QVariantList &messages)
+{
+    m_current = messages;
+    m_messages->setItems(messages);
+}
+
+void ChatClient::reset()
+{
+    stop();
+    m_all.clear();
+    m_pending.clear();
+    m_id.clear();
+    m_title.clear();
+    m_leaf.clear();
+    setMessages(QVariantList());
+    rebuildList();
+    setError(QString());
+    emit attachmentsChanged();
+    emit conversationChanged();
+}
+
+void ChatClient::setFilter(const QString &filter)
+{
+    if (filter == m_filter)
+        return;
+    m_filter = filter;
+    emit filterChanged();
+    rebuildList();
+}
+
+// Shown list: filtered by name, with the "unseen" marker.
+void ChatClient::rebuildList()
+{
+    const QString f = m_filter.trimmed();
+    QVariantList shown;
+    for (const QVariant &v : m_all) {
+        QVariantMap c = v.toMap();
+        if (!f.isEmpty() && !c.value(QStringLiteral("name")).toString().contains(f, Qt::CaseInsensitive))
+            continue;
+        const QString id = c.value(QStringLiteral("uuid")).toString();
+        c[QStringLiteral("unseen")] = m_settings->isUnseen(id, c.value(QStringLiteral("updatedAt")).toString());
+        shown << c;
+    }
+    m_list->setItems(shown);
+}
+
+QString ChatClient::titleOf(const QString &uuid) const
+{
+    for (const QVariant &v : m_all)
+        if (v.toMap().value(QStringLiteral("uuid")).toString() == uuid)
+            return v.toMap().value(QStringLiteral("name")).toString();
+    return QString();
+}
+
+void ChatClient::markSeen(const QString &uuid)
+{
+    for (const QVariant &v : m_all) {
+        const QVariantMap c = v.toMap();
+        if (c.value(QStringLiteral("uuid")).toString() == uuid)
+            m_settings->markSeen(uuid, c.value(QStringLiteral("updatedAt")).toString());
+    }
+}
+
+void ChatClient::refresh()
+{
+    if (m_account->org().isEmpty())
+        return;
+    const QString listName = QStringLiteral("list-") + m_account->org();
+    if (m_all.isEmpty()) {
+        m_all = Util::readCache(listName).toList();
+        rebuildList();
+    }
+    QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/chat_conversations?limit=100"));
+    connect(r, &QNetworkReply::finished, this, [this, r, listName]() {
+        const Account::Result res = m_account->finish(r);
+        if (!res.ok) {
+            setError(res.error);
+            return;
+        }
+        setError(QString());
+        QVariantList fresh;
+        for (const QJsonValue &v : QJsonDocument::fromJson(res.body).array()) {
+            const QJsonObject c = v.toObject();
+            QVariantMap m;
+            m[QStringLiteral("uuid")] = jstr(c, "uuid");
+            m[QStringLiteral("name")] = jstr(c, "name");
+            m[QStringLiteral("updatedAt")] = jstr(c, "updated_at");
+            fresh << m;
+        }
+        Util::sortByUpdated(fresh);
+        m_settings->remember(fresh, QStringLiteral("uuid"));
+        if (fresh != m_all) {
+            m_all = fresh;
+            Util::writeCache(listName, m_all);
+        }
+        if (!m_id.isEmpty())
+            markSeen(m_id);   // the chat on screen counts as seen
+        rebuildList();
+        prefetch();
+    });
+}
+
+// The newest chats are loaded in the background into their saved copies, so
+// opening one shows it at once.
+void ChatClient::prefetch()
+{
+    for (int i = 0; i < qMin(4, m_all.size()); ++i) {
+        const QVariantMap c = m_all.at(i).toMap();
+        const QString id = c.value(QStringLiteral("uuid")).toString();
+        if (id.isEmpty() || id == m_id)
+            continue;
+        if (Util::readCache(QStringLiteral("chat-") + id).toMap().value(QStringLiteral("updatedAt"))
+                == c.value(QStringLiteral("updatedAt")))
+            continue;
+        QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/chat_conversations/") + id + ChatQuery,
+                                          Account::Web, false);
+        connect(r, &QNetworkReply::finished, this, [this, r, id]() {
+            const Account::Result res = m_account->finish(r);
+            if (res.ok)
+                Util::writeCache(QStringLiteral("chat-") + id, chatCopy(QJsonDocument::fromJson(res.body).object()));
+        });
+    }
+}
+
+void ChatClient::open(const QString &uuid)
+{
+    stop();
+    m_id = uuid;
+    m_title = titleOf(uuid);
+    m_leaf.clear();
+    m_expect = 0;
+    setError(QString());
+    markSeen(uuid);
+
+    QString listUpdated;
+    for (const QVariant &v : m_all)
+        if (v.toMap().value(QStringLiteral("uuid")).toString() == uuid)
+            listUpdated = v.toMap().value(QStringLiteral("updatedAt")).toString();
+
+    // Saved copy: shown at once when it is as new as the list says (the
+    // check with claude.ai runs in the background), else only if loading fails.
+    const QVariantMap saved = Util::readCache(QStringLiteral("chat-") + uuid).toMap();
+    m_saved = saved.value(QStringLiteral("messages")).toList();
+    if (!saved.isEmpty()) {
+        m_leaf = saved.value(QStringLiteral("leaf")).toString();
+        if (m_title.isEmpty())
+            m_title = saved.value(QStringLiteral("name")).toString();
+    }
+    const bool current = !m_saved.isEmpty() && !listUpdated.isEmpty()
+                         && saved.value(QStringLiteral("updatedAt")).toString() == listUpdated;
+    setMessages(current ? m_saved : QVariantList());
+    emit conversationChanged();
+    setLoading(!current);
+    load();
+}
+
+void ChatClient::reload()
+{
+    if (!m_id.isEmpty() && !sending())
+        load();
+}
+
+void ChatClient::newChat()
+{
+    stop();
+    m_id.clear();
+    m_title.clear();
+    m_leaf.clear();
+    m_saved.clear();
+    setError(QString());
+    setMessages(QVariantList());
+    setLoading(false);
+    emit conversationChanged();
+}
+
+void ChatClient::load()
+{
+    if (m_id.isEmpty())
+        return;
+    const QString id = m_id;
+    QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/chat_conversations/") + id + ChatQuery);
+    if (m_loading) {
+        connect(r, &QNetworkReply::downloadProgress, this, [this, id](qint64 got, qint64 total) {
+            if (id != m_id || !m_loading)
+                return;
+            m_progress = total > 0 ? qreal(got) / qreal(total) : -1;
+            emit loadingChanged();
+        });
+    }
+    connect(r, &QNetworkReply::finished, this, [this, r, id]() {
+        const Account::Result res = m_account->finish(r);
+        if (id != m_id)
+            return;
+        if (!res.ok) {
+            setError(res.error);
+            if (m_current.isEmpty() && !m_saved.isEmpty())
+                setMessages(m_saved);   // offline: last known state
+            setLoading(false);
+            return;
+        }
+        const QVariantMap copy = chatCopy(QJsonDocument::fromJson(res.body).object());
+        const QVariantList fresh = copy.value(QStringLiteral("messages")).toList();
+        // Just answered, but claude.ai has not stored the answer yet: keep
+        // what is on screen and ask again shortly (else the answer vanishes).
+        if (m_expect > 0 && fresh.size() < m_expect && m_retries < 5) {
+            ++m_retries;
+            setLoading(false);
+            QTimer::singleShot(1500, this, [this, id]() {
+                if (id == m_id && !sending())
+                    load();
+            });
+            return;
+        }
+        m_expect = 0;
+        m_retries = 0;
+        m_title = copy.value(QStringLiteral("name")).toString();
+        m_leaf = copy.value(QStringLiteral("leaf")).toString();
+        Util::writeCache(QStringLiteral("chat-") + id, copy);
+        emit conversationChanged();
+        setMessages(fresh);
+        setLoading(false);
+    });
+}
+
+QVariantList ChatClient::attachments() const
+{
+    QVariantList list;
+    for (const QVariantMap &a : m_pending) {
+        QVariantMap m;
+        m[QStringLiteral("name")] = a.value(QStringLiteral("name"));
+        m[QStringLiteral("uploading")] = a.value(QStringLiteral("uploading")).toBool();
+        m[QStringLiteral("error")] = a.value(QStringLiteral("error")).toString();
+        list << m;
+    }
+    return list;
+}
+
+bool ChatClient::attachmentsReady() const
+{
+    for (const QVariantMap &a : m_pending)
+        if (a.value(QStringLiteral("uploading")).toBool() || !a.value(QStringLiteral("error")).toString().isEmpty())
+            return false;
+    return true;
+}
+
+void ChatClient::removeAttachment(int index)
+{
+    if (index < 0 || index >= m_pending.size())
+        return;
+    m_pending.removeAt(index);
+    emit attachmentsChanged();
+}
+
+// Text files (by MIME type or a known source extension, up to 2 MB) go
+// inline. Images and PDFs are uploaded to claude.ai first.
+void ChatClient::addAttachment(const QString &filePath)
+{
+    const QString path = Util::localPath(filePath);
+    const QFileInfo info(path);
+    if (!info.isFile()) {
+        setError(tr("File not found: %1").arg(path));
+        return;
+    }
+    const QMimeType mime = QMimeDatabase().mimeTypeForFile(info);
+    static const QStringList textExt = {
+        QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("csv"), QStringLiteral("json"),
+        QStringLiteral("xml"), QStringLiteral("yaml"), QStringLiteral("yml"), QStringLiteral("ini"),
+        QStringLiteral("log"), QStringLiteral("qml"), QStringLiteral("js"), QStringLiteral("ts"),
+        QStringLiteral("py"), QStringLiteral("c"), QStringLiteral("cpp"), QStringLiteral("h"),
+        QStringLiteral("hpp"), QStringLiteral("java"), QStringLiteral("kt"), QStringLiteral("go"),
+        QStringLiteral("rs"), QStringLiteral("sh"), QStringLiteral("html"), QStringLiteral("css"),
+        QStringLiteral("sql"), QStringLiteral("pro"), QStringLiteral("spec"), QStringLiteral("conf") };
+    const bool isText = mime.inherits(QStringLiteral("text/plain")) || textExt.contains(info.suffix().toLower());
+
+    QVariantMap a;
+    a[QStringLiteral("name")] = info.fileName();
+    a[QStringLiteral("mime")] = mime.name();
+    a[QStringLiteral("size")] = info.size();
+    setError(QString());
+
+    if (isText) {
+        if (info.size() > 2 * 1024 * 1024) {
+            setError(tr("%1 is too large (max. 2 MB for text)").arg(info.fileName()));
+            return;
+        }
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            setError(tr("Cannot read %1").arg(info.fileName()));
+            return;
+        }
+        a[QStringLiteral("kind")] = QStringLiteral("text");
+        a[QStringLiteral("content")] = QString::fromUtf8(f.readAll());
+        m_pending << a;
+        emit attachmentsChanged();
+        return;
+    }
+
+    if (!mime.name().startsWith(QLatin1String("image/")) && mime.name() != QLatin1String("application/pdf")) {
+        setError(tr("%1: only text files, images and PDFs can be attached").arg(info.fileName()));
+        return;
+    }
+    if (info.size() > 30 * 1024 * 1024) {
+        setError(tr("%1 is too large (max. 30 MB)").arg(info.fileName()));
+        return;
+    }
+    QFile *file = new QFile(path);
+    if (!file->open(QIODevice::ReadOnly)) {
+        delete file;
+        setError(tr("Cannot read %1").arg(info.fileName()));
+        return;
+    }
+    const QString key = Util::newUuid();
+    a[QStringLiteral("kind")] = QStringLiteral("file");
+    a[QStringLiteral("key")] = key;
+    a[QStringLiteral("uploading")] = true;
+    m_pending << a;
+    emit attachmentsChanged();
+
+    QHttpMultiPart *multi = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    QHttpPart part;
+    part.setHeader(QNetworkRequest::ContentTypeHeader, mime.name());
+    part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                   QStringLiteral("form-data; name=\"file\"; filename=\"%1\"").arg(info.fileName()));
+    part.setBodyDevice(file);
+    file->setParent(multi);
+    multi->append(part);
+
+    QNetworkReply *r = m_account->nam()->post(
+        m_account->request(QStringLiteral("/api/") + m_account->org() + QStringLiteral("/upload")), multi);
+    multi->setParent(r);
+    m_account->track(r);
+    connect(r, &QNetworkReply::finished, this, [this, r, key]() {
+        const Account::Result res = m_account->finish(r);
+        const QString uuid = QJsonDocument::fromJson(res.body).object().value(QStringLiteral("file_uuid")).toString();
+        for (QVariantMap &a : m_pending) {
+            if (a.value(QStringLiteral("key")).toString() != key)
+                continue;
+            a[QStringLiteral("uploading")] = false;
+            if (res.ok && !uuid.isEmpty())
+                a[QStringLiteral("uuid")] = uuid;
+            else
+                a[QStringLiteral("error")] = tr("upload failed: %1").arg(res.ok ? tr("no file id") : res.error);
+        }
+        emit attachmentsChanged();
+    });
+}
+
+void ChatClient::send(const QString &text)
+{
+    const QString prompt = text.trimmed();
+    if ((prompt.isEmpty() && m_pending.isEmpty()) || m_account->org().isEmpty() || sending() || !attachmentsReady())
+        return;
+    setError(QString());
+
+    // Text files go as "attachments" (content inline), uploads as "files".
+    QVariantList attachments, files;
+    QStringList names;
+    for (const QVariantMap &a : m_pending) {
+        names << a.value(QStringLiteral("name")).toString();
+        if (a.value(QStringLiteral("kind")).toString() == QLatin1String("text")) {
+            QVariantMap att;
+            att[QStringLiteral("file_name")] = a.value(QStringLiteral("name"));
+            att[QStringLiteral("file_type")] = a.value(QStringLiteral("mime"));
+            att[QStringLiteral("file_size")] = a.value(QStringLiteral("size"));
+            att[QStringLiteral("extracted_content")] = a.value(QStringLiteral("content"));
+            attachments << att;
+        } else {
+            files << a.value(QStringLiteral("uuid"));
+        }
+    }
+    m_pending.clear();
+    emit attachmentsChanged();
+
+    QString shown = prompt;
+    if (!names.isEmpty())
+        shown = (prompt + QStringLiteral("\n\n") + tr("Attached: %1").arg(names.join(QStringLiteral(", ")))).trimmed();
+    QVariantList list = m_current;
+    list << message(QString(), true, shown);
+    setMessages(list);
+
+    if (!m_id.isEmpty()) {
+        startCompletion(prompt, attachments, files);
+        return;
+    }
+
+    // New chat: create it first.
+    m_creating = true;
+    emit sendingChanged();
+    QJsonObject body;
+    body[QStringLiteral("uuid")] = Util::newUuid();
+    body[QStringLiteral("name")] = QString();
+    QNetworkReply *r = m_account->post(orgPath() + QStringLiteral("/chat_conversations"),
+                                       QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(r, &QNetworkReply::finished, this, [this, r, prompt, attachments, files]() {
+        const Account::Result res = m_account->finish(r);
+        m_creating = false;
+        if (!res.ok) {
+            setError(res.error);
+            QVariantList list = m_current;
+            if (!list.isEmpty())
+                list.removeLast();
+            setMessages(list);
+            emit sendingChanged();
+            return;
+        }
+        m_id = QJsonDocument::fromJson(res.body).object().value(QStringLiteral("uuid")).toString();
+        m_leaf.clear();
+        m_firstPrompt = prompt.isEmpty() ? tr("Files") : prompt;
+        emit conversationChanged();
+        startCompletion(prompt, attachments, files);
+    });
+}
+
+void ChatClient::startCompletion(const QString &prompt, const QVariantList &attachments, const QVariantList &files)
+{
+    QJsonObject body;
+    body[QStringLiteral("prompt")] = prompt;
+    body[QStringLiteral("parent_message_uuid")] = m_leaf.isEmpty() ? RootParent : m_leaf;
+    body[QStringLiteral("timezone")] = QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    body[QStringLiteral("attachments")] = QJsonArray::fromVariantList(attachments);
+    body[QStringLiteral("files")] = QJsonArray::fromVariantList(files);
+    body[QStringLiteral("sync_sources")] = QJsonArray();
+    body[QStringLiteral("rendering_mode")] = QStringLiteral("messages");
+
+    QNetworkRequest req = m_account->request(orgPath() + QStringLiteral("/chat_conversations/") + m_id
+                                             + QStringLiteral("/completion"), Account::Web, true);
+    req.setRawHeader("Accept", "text/event-stream");
+
+    m_buffer.clear();
+    m_streamText.clear();
+    m_streamStatus.clear();
+    emit streamChanged();
+    QNetworkReply *r = m_account->postRequest(req, QJsonDocument(body).toJson(QJsonDocument::Compact), false);
+    m_stream = r;
+    emit sendingChanged();
+
+    const QString id = m_id;
+    connect(r, &QNetworkReply::readyRead, this, [this, r]() {
+        if (r == m_stream)
+            readStream();
+    });
+    connect(r, &QNetworkReply::finished, this, [this, r, id]() {
+        const bool current = (r == m_stream);
+        if (current) {
+            readStream();
+            if (!m_buffer.trimmed().isEmpty())
+                handleEvent(m_buffer);
+            m_buffer.clear();
+        }
+        const bool aborted = r->error() == QNetworkReply::OperationCanceledError;
+        const Account::Result res = m_account->finish(r);
+        if (!current)
+            return;
+        m_stream.clear();
+        if (!res.ok && !aborted)
+            setError(res.error);
+
+        const QString answer = m_streamText;
+        m_streamText.clear();
+        m_streamStatus.clear();
+        if (!answer.isEmpty()) {
+            QVariantList list = m_current;
+            list << message(QString(), false, answer);
+            setMessages(list);
+            if (!aborted)
+                emit answerFinished(id, m_title, answer);
+            m_account->refreshUsage();
+        }
+        emit streamChanged();
+        emit sendingChanged();
+
+        if (!m_firstPrompt.isEmpty() && !aborted)
+            generateTitle(m_firstPrompt);
+        m_firstPrompt.clear();
+        // Reload for the real message ids (the parent of the next message).
+        m_expect = answer.isEmpty() ? 0 : m_current.size();
+        m_retries = 0;
+        load();
+        refresh();
+    });
+}
+
+void ChatClient::readStream()
+{
+    if (m_stream.isNull())
+        return;
+    m_buffer += m_stream->readAll();
+    int nl;
+    while ((nl = m_buffer.indexOf('\n')) >= 0) {
+        const QByteArray line = m_buffer.left(nl);
+        m_buffer.remove(0, nl + 1);
+        handleEvent(line);
+    }
+}
+
+// One server-sent-events line: text deltas (current format and the older
+// {"completion": ...}), what Claude is doing (tools, thinking), errors.
+void ChatClient::handleEvent(const QByteArray &rawLine)
+{
+    const QByteArray line = rawLine.trimmed();
+    if (!line.startsWith("data:"))
+        return;
+    const QJsonObject ev = QJsonDocument::fromJson(line.mid(5).trimmed()).object();
+    if (ev.isEmpty())
+        return;
+
+    const QString type = jstr(ev, "type");
+    QString add;
+    QString status = m_streamStatus;
+    if (type == QLatin1String("content_block_start")) {
+        const QJsonObject block = ev.value(QStringLiteral("content_block")).toObject();
+        const QString bt = jstr(block, "type");
+        if (bt == QLatin1String("tool_use"))
+            status = toolStatus(jstr(block, "name"));
+        else if (bt == QLatin1String("thinking"))
+            status = tr("Thinking...");
+        else if (bt == QLatin1String("text") && !m_streamText.isEmpty())
+            add = QStringLiteral("\n\n");   // next text block of the same answer
+    } else if (type == QLatin1String("content_block_delta")) {
+        const QJsonObject delta = ev.value(QStringLiteral("delta")).toObject();
+        if (jstr(delta, "type") == QLatin1String("text_delta")) {
+            add += jstr(delta, "text");
+            status.clear();
+        }
+    } else if (ev.contains(QStringLiteral("completion"))) {
+        add = jstr(ev, "completion");
+        status.clear();
+    } else if (type == QLatin1String("error") || ev.contains(QStringLiteral("error"))) {
+        const QJsonValue e = ev.value(QStringLiteral("error"));
+        setError(e.isObject() ? e.toObject().value(QStringLiteral("message")).toString() : e.toString());
+    }
+    if (add.trimmed().isEmpty() && !add.isEmpty() && m_streamText.isEmpty())
+        add.clear();
+    if (!add.isEmpty() || status != m_streamStatus) {
+        m_streamText += add;
+        m_streamStatus = status;
+        emit streamChanged();
+    }
+}
+
+// claude.ai generates the title of a new chat (best effort).
+void ChatClient::generateTitle(const QString &prompt)
+{
+    QJsonObject body;
+    body[QStringLiteral("message_content")] = prompt;
+    body[QStringLiteral("recent_titles")] = QJsonArray();
+    QNetworkReply *r = m_account->post(orgPath() + QStringLiteral("/chat_conversations/") + m_id
+                                       + QStringLiteral("/title"),
+                                       QJsonDocument(body).toJson(QJsonDocument::Compact), Account::Web, false);
+    connect(r, &QNetworkReply::finished, this, [this, r]() {
+        if (m_account->finish(r).ok)
+            refresh();
+    });
+}
+
+void ChatClient::stop()
+{
+    if (!m_stream.isNull())
+        m_stream->abort();
+}
+
+void ChatClient::remove(const QString &uuid)
+{
+    if (m_account->org().isEmpty() || uuid.isEmpty())
+        return;
+    QNetworkReply *r = m_account->remove(orgPath() + QStringLiteral("/chat_conversations/") + uuid);
+    connect(r, &QNetworkReply::finished, this, [this, r, uuid]() {
+        const Account::Result res = m_account->finish(r);
+        if (!res.ok) {
+            setError(res.error);
+            return;
+        }
+        if (uuid == m_id)
+            newChat();
+        refresh();
+    });
+}

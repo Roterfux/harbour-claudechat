@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Claude Chat
-Comment=Native claude.ai chat
+Comment=Native claude.ai chat and Claude Code sessions
 Icon=harbour-claudechat
 Exec=harbour-claudechat
 X-Nemo-Application-Type=silica-qt5
 X-Nemo-Single-Instance=yes
 
 [X-Sailjail]
-Permissions=Internet;Pictures;Documents;Downloads
+Permissions=Internet;Notifications;Pictures;Documents;Downloads
 OrganizationName=org.roterfux
 ApplicationName=harbour-claudechat

@@ -1,13 +1,10 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
+// Cover: what Claude is doing (writing an answer, a Code session working),
+// else the open chat. Action: new chat.
 CoverBackground {
-    property bool codeRunning: {
-        for (var i = 0; i < code.sessions.length; ++i)
-            if (code.sessions[i].status === "running") return true
-        return false
-    }
-    property bool working: claude.sending || codeRunning
+    property bool working: chats.sending || code.anyWorking
 
     BusyIndicator {
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.paddingLarge }
@@ -23,9 +20,9 @@ CoverBackground {
     }
     Label {
         anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: Theme.paddingLarge }
-        text: claude.sending ? qsTr("Claude is writing...")
-                             : codeRunning ? qsTr("Code session working...")
-                             : (claude.conversationName !== "" ? claude.conversationName : qsTr("Claude Chat"))
+        text: chats.sending ? qsTr("Claude is writing...")
+                            : code.anyWorking ? qsTr("Code session working...")
+                            : (chats.title !== "" ? chats.title : qsTr("Claude Chat"))
         wrapMode: Text.Wrap
         maximumLineCount: 3
         horizontalAlignment: Text.AlignHCenter
@@ -33,12 +30,11 @@ CoverBackground {
         font.pixelSize: Theme.fontSizeSmall
     }
 
-    // Start a new chat straight from the home screen.
     CoverActionList {
-        enabled: claude.loggedIn
+        enabled: account.loggedIn
         CoverAction {
             iconSource: "image://theme/icon-cover-new"
-            onTriggered: app.newChatFromCover()
+            onTriggered: app.newChat()
         }
     }
 }

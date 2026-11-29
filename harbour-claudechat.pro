@@ -1,27 +1,53 @@
 TARGET = harbour-claudechat
 
-CONFIG += sailfishapp
+CONFIG += sailfishapp sailfishapp_i18n link_pkgconfig
+QT += network dbus
+PKGCONFIG += sailfishapp nemonotifications-qt5
 
 # App version = Version: in the spec (shown in Settings).
 APP_VERSION = $$system(sed -n 's/^Version:[[:space:]]*//p' $$PWD/rpm/harbour-claudechat.spec)
 isEmpty(APP_VERSION): APP_VERSION = unknown
 DEFINES += APP_VERSION=\\\"$$APP_VERSION\\\"
-QT += network
 
-SOURCES += src/main.cpp \
-    src/claudeclient.cpp \
-    src/codeclient.cpp
+HEADERS += \
+    src/account.h \
+    src/appservice.h \
+    src/chatclient.h \
+    src/codeclient.h \
+    src/listmodel.h \
+    src/notifier.h \
+    src/settings.h \
+    src/util.h
 
-HEADERS += src/claudeclient.h \
-    src/codeclient.h
+SOURCES += \
+    src/account.cpp \
+    src/appservice.cpp \
+    src/chatclient.cpp \
+    src/codeclient.cpp \
+    src/listmodel.cpp \
+    src/main.cpp \
+    src/notifier.cpp \
+    src/settings.cpp \
+    src/util.cpp
+
+# D-Bus activation: tapping a notification opens the chat/session (and
+# starts the app if needed).
+dbus.files = org.roterfux.harbour-claudechat.service
+dbus.path = /usr/share/dbus-1/services
+INSTALLS += dbus
+
+TRANSLATIONS += translations/harbour-claudechat-de.ts
 
 DISTFILES += \
     harbour-claudechat.desktop \
+    org.roterfux.harbour-claudechat.service \
     qml/harbour-claudechat.qml \
+    qml/components/*.qml \
     qml/cover/*.qml \
     qml/pages/*.qml \
     qml/js/*.js \
-    rpm/harbour-claudechat.spec
+    rpm/harbour-claudechat.spec \
+    translations/*.ts
 
 icons86.files = icons/86x86/harbour-claudechat.png
 icons86.path = /usr/share/icons/hicolor/86x86/apps
