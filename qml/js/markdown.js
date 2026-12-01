@@ -35,6 +35,14 @@ function inline(text, o) {
     return text
 }
 
+// Your own (plain) text as rich text: escaped, line breaks kept, web
+// addresses clickable.
+function plainToHtml(text) {
+    var s = escapeHtml(text || "")
+    s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, "<a href=\"$1\">$1</a>")
+    return s.replace(/\n/g, "<br>")
+}
+
 function isTableSep(line) {
     return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)
 }

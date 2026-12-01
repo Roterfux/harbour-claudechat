@@ -3,7 +3,7 @@ import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import "../components"
 
-// One Claude Code session: messages (tool calls on request), refreshed
+// One Claude Code session: messages, tool calls and results (tap to open), refreshed
 // every few seconds while open; send a message into the session.
 Page {
     id: page
@@ -47,10 +47,6 @@ Page {
                 onClicked: pageStack.push(filePicker)
             }
             MenuItem {
-                text: settings.showTools ? qsTr("Hide tool calls") : qsTr("Show tool calls")
-                onClicked: settings.showTools = !settings.showTools
-            }
-            MenuItem {
                 text: qsTr("Open in browser")
                 onClicked: Qt.openUrlExternally("https://claude.ai/code/" + code.sessionId)
             }
@@ -60,11 +56,12 @@ Page {
             }
         }
 
-        delegate: Loader {
-            width: list.width
-            property string itemText: model.text
-            property bool itemFromUser: model.fromUser
-            sourceComponent: model.kind === "tool" ? toolComponent : messageComponent
+        delegate: MessageRow {
+            kind: model.kind
+            text: model.text
+            title: model.title
+            detail: model.detail
+            links: model.links
         }
 
         footer: Column {
@@ -88,20 +85,6 @@ Page {
         ViewPlaceholder {
             enabled: list.count === 0 && !code.loading
             text: qsTr("No messages")
-        }
-    }
-
-    Component {
-        id: messageComponent
-        MessageBubble {
-            fromUser: itemFromUser
-            text: itemText
-        }
-    }
-    Component {
-        id: toolComponent
-        ToolLine {
-            text: itemText
         }
     }
 
