@@ -30,6 +30,7 @@ class ChatClient : public QObject
     Q_PROPERTY(bool sending READ sending NOTIFY sendingChanged)
     Q_PROPERTY(QString streamText READ streamText NOTIFY streamChanged)
     Q_PROPERTY(QString streamStatus READ streamStatus NOTIFY streamChanged)
+    Q_PROPERTY(QString streamThinking READ streamThinking NOTIFY streamChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QVariantList attachments READ attachments NOTIFY attachmentsChanged)
     Q_PROPERTY(bool attachmentsReady READ attachmentsReady NOTIFY attachmentsChanged)
@@ -48,6 +49,7 @@ public:
     bool sending() const { return !m_stream.isNull() || m_creating; }
     QString streamText() const { return m_streamText; }
     QString streamStatus() const { return m_streamStatus; }
+    QString streamThinking() const { return m_streamThinking; }
     QString error() const { return m_error; }
     QVariantList attachments() const;
     bool attachmentsReady() const;
@@ -110,6 +112,7 @@ private:
     QByteArray m_buffer;
     QString m_streamText;
     QString m_streamStatus;
+    QString m_streamThinking;   // Claude's thinking while it streams in
     QString m_firstPrompt;       // new chat: for the title
     QString m_error;
     QList<QVariantMap> m_pending;
