@@ -51,15 +51,6 @@ bool isTechnical(const QString &text)
            || t.startsWith(QLatin1String("[Request interrupted"));
 }
 
-QVariantMap item(const QString &kind, const QString &text)
-{
-    QVariantMap m;
-    m[QStringLiteral("kind")] = kind;          // "user", "assistant", "tool"
-    m[QStringLiteral("fromUser")] = kind == QLatin1String("user");
-    m[QStringLiteral("text")] = text;
-    return m;
-}
-
 QVariantMap userEvent(const QString &sessionId, const QString &text)
 {
     QVariantMap message;
@@ -86,7 +77,8 @@ CodeClient::CodeClient(Account *account, Settings *settings, QObject *parent)
 {
     m_list = new ListModel({ QStringLiteral("id"), QStringLiteral("title"), QStringLiteral("status"),
                              QStringLiteral("updatedAt"), QStringLiteral("unseen") }, QStringLiteral("id"), this);
-    m_messages = new ListModel({ QStringLiteral("kind"), QStringLiteral("fromUser"), QStringLiteral("text") },
+    m_messages = new ListModel({ QStringLiteral("kind"), QStringLiteral("fromUser"), QStringLiteral("text"),
+                                 QStringLiteral("title"), QStringLiteral("detail"), QStringLiteral("links") },
                                QString(), this);
 
     // The open session keeps working in the cloud: fetch new events.
@@ -107,7 +99,6 @@ CodeClient::CodeClient(Account *account, Settings *settings, QObject *parent)
     });
     connect(m_account, &Account::loggedOut, this, &CodeClient::reset);
     connect(m_settings, &Settings::seenChanged, this, &CodeClient::rebuildList);
-    connect(m_settings, &Settings::showToolsChanged, this, &CodeClient::rebuildMessages);
 }
 
 QObject *CodeClient::sessions() const { return m_list; }
@@ -464,11 +455,11 @@ void CodeClient::addEvents(const QVariantList &events)
     }
 }
 
-// Display items from the events (Claude Code SDK messages): your text,
-// Claude's text, one line per tool call (only with "show tool calls").
+// Display rows from the events (Claude Code SDK messages): your text and
+// Claude's text as bubbles; tool calls, tool results, thinking and technical
+// text (system reminders, command output) as small rows that open on tap.
 void CodeClient::rebuildMessages()
 {
-    const bool tools = m_settings->showTools();
     QVariantList shown;
     for (const QVariant &v : m_events) {
         const QVariantMap ev = v.toMap();
@@ -477,28 +468,54 @@ void CodeClient::rebuildMessages()
             continue;
         const QVariant content = ev.value(QStringLiteral("message")).toMap().value(QStringLiteral("content"));
         if (content.type() == QVariant::String) {
-            if (!isTechnical(content.toString()))
-                shown << item(type, content.toString());
+            const QString t = content.toString();
+            if (t.trimmed().isEmpty())
+                continue;
+            shown << (isTechnical(t) ? Util::row(QStringLiteral("note"), QString(), Util::firstLine(t), Util::clip(t),
+                                                 Util::collectLinks(t))
+                                     : Util::row(type, t));
             continue;
         }
-        QStringList texts;
         for (const QVariant &b : content.toList()) {
             const QVariantMap block = b.toMap();
             const QString bt = str(block, "type");
             if (bt == QLatin1String("text")) {
-                if (!isTechnical(str(block, "text")))
-                    texts << str(block, "text");
-            } else if (bt == QLatin1String("tool_use") && tools) {
-                if (!texts.isEmpty()) {
-                    shown << item(type, texts.join(QStringLiteral("\n\n")));
-                    texts.clear();
+                const QString t = str(block, "text");
+                if (t.trimmed().isEmpty())
+                    continue;
+                shown << (isTechnical(t) ? Util::row(QStringLiteral("note"), QString(), Util::firstLine(t),
+                                                     Util::clip(t), Util::collectLinks(t))
+                                         : Util::row(type, t));
+            } else if (bt == QLatin1String("tool_use")) {
+                const QVariant input = block.value(QStringLiteral("input"));
+                const QString json = QString::fromUtf8(QJsonDocument::fromVariant(input).toJson(QJsonDocument::Indented));
+                shown << Util::row(QStringLiteral("tool"), QString(), toolSummary(block), Util::clip(json.trimmed()),
+                                   Util::collectLinks(input));
+            } else if (bt == QLatin1String("tool_result")) {
+                const QVariant c = block.value(QStringLiteral("content"));
+                QString text;
+                if (c.type() == QVariant::String) {
+                    text = c.toString();
+                } else {
+                    QStringList parts;
+                    for (const QVariant &x : c.toList()) {
+                        const QString t = x.toMap().value(QStringLiteral("text")).toString();
+                        if (!t.isEmpty())
+                            parts << t;
+                    }
+                    text = parts.join(QStringLiteral("\n\n"));
                 }
-                shown << item(QStringLiteral("tool"), toolSummary(block));
+                QString title = Util::firstLine(text);
+                if (block.value(QStringLiteral("is_error")).toBool())
+                    title = tr("Error: %1").arg(title);
+                shown << Util::row(QStringLiteral("result"), QString(), title.isEmpty() ? tr("Result (empty)") : title,
+                                   Util::clip(text), Util::collectLinks(c));
+            } else if (bt == QLatin1String("thinking")) {
+                const QString t = str(block, "thinking");
+                if (!t.trimmed().isEmpty())
+                    shown << Util::row(QStringLiteral("thinking"), QString(), tr("Thinking"), Util::clip(t));
             }
-            // tool_result and thinking blocks are not shown.
         }
-        if (!texts.isEmpty())
-            shown << item(type, texts.join(QStringLiteral("\n\n")));
     }
     m_messages->setItems(shown);
 }

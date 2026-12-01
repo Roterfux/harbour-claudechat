@@ -62,82 +62,92 @@
 <context>
     <name>ChatClient</name>
     <message>
-        <location filename="../src/chatclient.cpp" line="62"/>
-        <source>Artifact changed: %1</source>
-        <translation>Artefakt geändert: %1</translation>
+        <location filename="../src/chatclient.cpp" line="134"/>
+        <source>Error: %1</source>
+        <translation>Fehler: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="108"/>
+        <location filename="../src/chatclient.cpp" line="137"/>
+        <source>Result</source>
+        <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <location filename="../src/chatclient.cpp" line="142"/>
+        <source>Thinking</source>
+        <translation>Denkt nach</translation>
+    </message>
+    <message>
+        <location filename="../src/chatclient.cpp" line="158"/>
         <source>Attached: %1</source>
         <translation>Angehängt: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="164"/>
+        <location filename="../src/chatclient.cpp" line="217"/>
         <source>Searching the web...</source>
         <translation>Sucht im Web...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="166"/>
+        <location filename="../src/chatclient.cpp" line="219"/>
         <source>Reading a web page...</source>
         <translation>Liest eine Webseite...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="168"/>
+        <location filename="../src/chatclient.cpp" line="221"/>
         <source>Writing a document...</source>
         <translation>Schreibt ein Dokument...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="170"/>
+        <location filename="../src/chatclient.cpp" line="223"/>
         <source>Searching...</source>
         <translation>Sucht...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="171"/>
+        <location filename="../src/chatclient.cpp" line="224"/>
         <source>Using %1...</source>
         <translation>Verwendet %1...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="477"/>
+        <location filename="../src/chatclient.cpp" line="531"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="499"/>
+        <location filename="../src/chatclient.cpp" line="553"/>
         <source>%1 is too large (max. 2 MB for text)</source>
         <translation>%1 ist zu groß (max. 2 MB für Text)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="504"/>
+        <location filename="../src/chatclient.cpp" line="558"/>
         <source>Cannot read %1</source>
         <translation>%1 kann nicht gelesen werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="515"/>
+        <location filename="../src/chatclient.cpp" line="569"/>
         <source>%1: only text files, images and PDFs can be attached</source>
         <translation>%1: nur Textdateien, Bilder und PDFs können angehängt werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="519"/>
+        <location filename="../src/chatclient.cpp" line="573"/>
         <source>%1 is too large (max. 30 MB)</source>
         <translation>%1 ist zu groß (max. 30 MB)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="558"/>
+        <location filename="../src/chatclient.cpp" line="612"/>
         <source>upload failed: %1</source>
         <translation>Hochladen fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="558"/>
+        <location filename="../src/chatclient.cpp" line="612"/>
         <source>no file id</source>
         <translation>keine Datei-ID</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="624"/>
+        <location filename="../src/chatclient.cpp" line="678"/>
         <source>Files</source>
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="732"/>
+        <location filename="../src/chatclient.cpp" line="786"/>
         <source>Thinking...</source>
         <translation>Denkt nach...</translation>
     </message>
@@ -175,27 +185,27 @@
         <translation>Neu laden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="90"/>
+        <location filename="../qml/pages/ChatPage.qml" line="93"/>
         <source>Claude is thinking...</source>
         <translation>Claude denkt nach...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="91"/>
+        <location filename="../qml/pages/ChatPage.qml" line="94"/>
         <source>Claude is writing...</source>
         <translation>Claude schreibt...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="107"/>
+        <location filename="../qml/pages/ChatPage.qml" line="110"/>
         <source>Ask Claude anything</source>
         <translation>Frag Claude, was du willst</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="108"/>
+        <location filename="../qml/pages/ChatPage.qml" line="111"/>
         <source>Attach text files, images or PDFs with +</source>
         <translation>Textdateien, Bilder oder PDFs mit + anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="123"/>
+        <location filename="../qml/pages/ChatPage.qml" line="126"/>
         <source>Message Claude</source>
         <translation>Nachricht an Claude</translation>
     </message>
@@ -203,27 +213,42 @@
 <context>
     <name>CodeClient</name>
     <message>
-        <location filename="../src/codeclient.cpp" line="570"/>
+        <location filename="../src/codeclient.cpp" line="510"/>
+        <source>Error: %1</source>
+        <translation>Fehler: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/codeclient.cpp" line="511"/>
+        <source>Result (empty)</source>
+        <translation>Ergebnis (leer)</translation>
+    </message>
+    <message>
+        <location filename="../src/codeclient.cpp" line="516"/>
+        <source>Thinking</source>
+        <translation>Denkt nach</translation>
+    </message>
+    <message>
+        <location filename="../src/codeclient.cpp" line="587"/>
         <source>No session with this repository to copy the setup from</source>
         <translation>Keine Sitzung mit diesem Repository, deren Einrichtung übernommen werden kann</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="601"/>
+        <location filename="../src/codeclient.cpp" line="618"/>
         <source>Session created, but no id in the answer</source>
         <translation>Sitzung erstellt, aber keine ID in der Antwort</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="617"/>
+        <location filename="../src/codeclient.cpp" line="634"/>
         <source>Cannot read %1</source>
         <translation>%1 kann nicht gelesen werden</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="621"/>
+        <location filename="../src/codeclient.cpp" line="638"/>
         <source>%1 is too large (max. 512 KB in a Code session)</source>
         <translation>%1 ist zu groß (max. 512 KB in einer Code-Sitzung)</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="626"/>
+        <location filename="../src/codeclient.cpp" line="643"/>
         <source>%1: only text files can be attached in Code sessions</source>
         <translation>%1: in Code-Sitzungen können nur Textdateien angehängt werden</translation>
     </message>
@@ -267,36 +292,26 @@
     </message>
     <message>
         <location filename="../qml/pages/CodePage.qml" line="50"/>
-        <source>Hide tool calls</source>
-        <translation>Werkzeugaufrufe ausblenden</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/CodePage.qml" line="50"/>
-        <source>Show tool calls</source>
-        <translation>Werkzeugaufrufe zeigen</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/CodePage.qml" line="54"/>
         <source>Open in browser</source>
         <translation>Im Browser öffnen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/CodePage.qml" line="58"/>
+        <location filename="../qml/pages/CodePage.qml" line="54"/>
         <source>Reload</source>
         <translation>Neu laden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/CodePage.qml" line="74"/>
+        <location filename="../qml/pages/CodePage.qml" line="71"/>
         <source>Claude is working...</source>
         <translation>Claude arbeitet...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/CodePage.qml" line="90"/>
+        <location filename="../qml/pages/CodePage.qml" line="87"/>
         <source>No messages</source>
         <translation>Keine Nachrichten</translation>
     </message>
     <message>
-        <location filename="../qml/pages/CodePage.qml" line="125"/>
+        <location filename="../qml/pages/CodePage.qml" line="108"/>
         <source>Message the session</source>
         <translation>Nachricht an die Sitzung</translation>
     </message>
@@ -317,6 +332,19 @@
         <location filename="../qml/cover/CoverPage.qml" line="25"/>
         <source>Claude Chat</source>
         <translation>Claude Chat</translation>
+    </message>
+</context>
+<context>
+    <name>DetailRow</name>
+    <message>
+        <location filename="../qml/components/DetailRow.qml" line="35"/>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/DetailRow.qml" line="51"/>
+        <source>%1 link(s)</source>
+        <translation>%1 Link(s)</translation>
     </message>
 </context>
 <context>
@@ -358,9 +386,14 @@ Die App bleibt angemeldet, bis der Schlüssel abläuft. Behandle den Schlüssel 
 <context>
     <name>MessageBubble</name>
     <message>
-        <location filename="../qml/components/MessageBubble.qml" line="18"/>
+        <location filename="../qml/components/MessageBubble.qml" line="21"/>
         <source>Copy</source>
         <translation>Kopieren</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessageBubble.qml" line="68"/>
+        <source>Sources (%1)</source>
+        <translation>Quellen (%1)</translation>
     </message>
 </context>
 <context>

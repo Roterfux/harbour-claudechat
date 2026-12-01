@@ -20,11 +20,13 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
 - Answers stream in, with what Claude is doing ("Searching the web...",
   "Thinking...") and a stop button.
 - Markdown: code blocks, inline code, headings, bold/italic, lists, quotes,
-  tables, links. Artifacts and created files are shown with their content,
-  other tool calls as one line. Long press copies a message.
+  tables, links. Artifacts and created files are shown with their content.
+- Nothing hidden: tool calls, tool results, thinking and technical messages
+  are small one-line rows; tap opens the full text and all links found in it.
+  Pages an answer cites: "Sources" under the bubble. Links in your own
+  messages are clickable. Long press copies.
 - Attachments: text/code files inline, images and PDFs uploaded.
-- Code sessions: list with status, open (new events every 4 s), tool calls on
-  request, send a message, attach a text file, start a new session (reuses the
+- Code sessions: list with status, open (new events every 4 s), send a message, attach a text file, start a new session (reuses the
   environment of an earlier session with the same repository).
 - Dots for new answers / finished sessions since you last looked.
 - Notifications: Claude answered (app in the background), a Code session stopped
