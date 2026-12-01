@@ -20,7 +20,8 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
 - Answers stream in, with what Claude is doing ("Searching the web...",
   "Thinking...") and a stop button. Claude's thinking streams in live and
   stays as "Thought process" (two-line preview, tap for all), in chats and
-  Code sessions, like in the Claude app.
+  Code sessions, like in the Claude app. Long thinking stays collapsed
+  ("Thought process · 812 words").
 - Markdown: code blocks, inline code, headings, bold/italic, lists, quotes,
   tables, links. Artifacts and created files are shown with their content.
 - Nothing hidden: tool calls, tool results, thinking and technical messages
