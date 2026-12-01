@@ -6,7 +6,8 @@ import "../js/markdown.js" as Markdown
 // technical text. One line; tap opens the full text and all links (tap a
 // link to open it). Long press: copy.
 // Thinking looks like in the Claude app: "Thought process" with a two-line
-// preview, the full text in italics when opened.
+// preview, the full text in italics when opened. Long (detailed) thinking
+// stays fully collapsed: only "Thought process · 812 words".
 ListItem {
     id: row
     property string kind: ""
@@ -15,6 +16,8 @@ ListItem {
     property var links: []
     property bool expanded: false
     property bool thinking: kind === "thinking"
+    property bool longThinking: thinking && detail.length > 400
+    function words(t) { var m = t.match(/\S+/g); return m ? m.length : 0 }
 
     width: ListView.view ? ListView.view.width : parent.width
     contentHeight: col.height + Theme.paddingSmall
@@ -51,6 +54,7 @@ ListItem {
         Label {
             width: parent.width
             text: row.glyph() + " " + row.title
+                  + (row.longThinking ? "  \u00b7 " + qsTr("%1 words").arg(row.words(row.detail)) : "")
                   + (row.links.length > 0 ? "  · " + qsTr("%1 link(s)").arg(row.links.length) : "")
                   + ((row.detail !== "" || row.links.length > 0) ? (row.expanded ? "  ▴" : "  ▾") : "")
             font.family: row.kind === "tool" ? "monospace" : Theme.fontFamily
@@ -63,7 +67,7 @@ ListItem {
         }
         // Thinking, closed: the first two lines as a preview.
         Label {
-            visible: row.thinking && !row.expanded && row.detail !== ""
+            visible: row.thinking && !row.longThinking && !row.expanded && row.detail !== ""
             width: parent.width
             text: row.detail
             textFormat: Text.PlainText

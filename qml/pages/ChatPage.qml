@@ -18,7 +18,7 @@ Page {
             page.shownStream = chats.streamText
             // Live thinking: the newest part, like the Claude app.
             var t = chats.streamThinking
-            page.shownThinking = t.length > 500 ? "\u2026" + t.substring(t.length - 500) : t
+            page.shownThinking = t.length > 200 ? "\u2026" + t.substring(t.length - 200) : t
         }
     }
     Connections {
@@ -108,6 +108,8 @@ Page {
                     text: page.shownThinking
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
                     font.italic: true
                     font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
                     color: Theme.secondaryColor

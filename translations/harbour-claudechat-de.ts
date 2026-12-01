@@ -190,27 +190,27 @@
         <translation>Denkprozess</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="125"/>
+        <location filename="../qml/pages/ChatPage.qml" line="127"/>
         <source>Claude is thinking...</source>
         <translation>Claude denkt nach...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="126"/>
+        <location filename="../qml/pages/ChatPage.qml" line="128"/>
         <source>Claude is writing...</source>
         <translation>Claude schreibt...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="142"/>
+        <location filename="../qml/pages/ChatPage.qml" line="144"/>
         <source>Ask Claude anything</source>
         <translation>Frag Claude, was du willst</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="143"/>
+        <location filename="../qml/pages/ChatPage.qml" line="145"/>
         <source>Attach text files, images or PDFs with +</source>
         <translation>Textdateien, Bilder oder PDFs mit + anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="158"/>
+        <location filename="../qml/pages/ChatPage.qml" line="160"/>
         <source>Message Claude</source>
         <translation>Nachricht an Claude</translation>
     </message>
@@ -342,12 +342,17 @@
 <context>
     <name>DetailRow</name>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="38"/>
+        <location filename="../qml/components/DetailRow.qml" line="41"/>
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="54"/>
+        <location filename="../qml/components/DetailRow.qml" line="57"/>
+        <source>%1 words</source>
+        <translation>%1 Wörter</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/DetailRow.qml" line="58"/>
         <source>%1 link(s)</source>
         <translation>%1 Link(s)</translation>
     </message>
