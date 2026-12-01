@@ -139,7 +139,7 @@ QVariantList messageRows(const QJsonObject &m)
         } else if (type == QLatin1String("thinking")) {
             const QString t = jstr(block, "thinking");
             if (!t.trimmed().isEmpty())
-                rows << Util::row(QStringLiteral("thinking"), QString(), ChatClient::tr("Thinking"), Util::clip(t));
+                rows << Util::row(QStringLiteral("thinking"), QString(), ChatClient::tr("Thought process"), Util::clip(t, 20000));
         }
     }
     if (rows.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
@@ -699,6 +699,7 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
     m_buffer.clear();
     m_streamText.clear();
     m_streamStatus.clear();
+    m_streamThinking.clear();
     emit streamChanged();
     QNetworkReply *r = m_account->postRequest(req, QJsonDocument(body).toJson(QJsonDocument::Compact), false);
     m_stream = r;
@@ -728,6 +729,7 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
         const QString answer = m_streamText;
         m_streamText.clear();
         m_streamStatus.clear();
+        m_streamThinking.clear();
         if (!answer.isEmpty()) {
             QVariantList list = m_current;
             list << message(false, answer);
@@ -776,14 +778,18 @@ void ChatClient::handleEvent(const QByteArray &rawLine)
 
     const QString type = jstr(ev, "type");
     QString add;
+    QString thinking;
     QString status = m_streamStatus;
     if (type == QLatin1String("content_block_start")) {
         const QJsonObject block = ev.value(QStringLiteral("content_block")).toObject();
         const QString bt = jstr(block, "type");
         if (bt == QLatin1String("tool_use"))
             status = toolStatus(jstr(block, "name"));
-        else if (bt == QLatin1String("thinking"))
+        else if (bt == QLatin1String("thinking")) {
             status = tr("Thinking...");
+            if (!m_streamThinking.isEmpty())
+                thinking = QStringLiteral("\n\n");
+        }
         else if (bt == QLatin1String("text") && !m_streamText.isEmpty())
             add = QStringLiteral("\n\n");   // next text block of the same answer
     } else if (type == QLatin1String("content_block_delta")) {
@@ -791,6 +797,8 @@ void ChatClient::handleEvent(const QByteArray &rawLine)
         if (jstr(delta, "type") == QLatin1String("text_delta")) {
             add += jstr(delta, "text");
             status.clear();
+        } else if (jstr(delta, "type") == QLatin1String("thinking_delta")) {
+            thinking += jstr(delta, "thinking");
         }
     } else if (ev.contains(QStringLiteral("completion"))) {
         add = jstr(ev, "completion");
@@ -801,7 +809,8 @@ void ChatClient::handleEvent(const QByteArray &rawLine)
     }
     if (add.trimmed().isEmpty() && !add.isEmpty() && m_streamText.isEmpty())
         add.clear();
-    if (!add.isEmpty() || status != m_streamStatus) {
+    if (!add.isEmpty() || !thinking.isEmpty() || status != m_streamStatus) {
+        m_streamThinking += thinking;
         m_streamText += add;
         m_streamStatus = status;
         emit streamChanged();

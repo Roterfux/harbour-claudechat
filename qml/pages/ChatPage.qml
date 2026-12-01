@@ -8,18 +8,27 @@ Page {
     id: page
     allowedOrientations: Orientation.All
 
-    // Streamed text is redrawn at most ~6 times a second (Markdown render).
+    // Streamed text and thinking are redrawn at most ~6 times a second.
     property string shownStream: ""
+    property string shownThinking: ""
     Timer {
         id: streamTimer
         interval: 150
-        onTriggered: page.shownStream = chats.streamText
+        onTriggered: {
+            page.shownStream = chats.streamText
+            // Live thinking: the newest part, like the Claude app.
+            var t = chats.streamThinking
+            page.shownThinking = t.length > 500 ? "\u2026" + t.substring(t.length - 500) : t
+        }
     }
     Connections {
         target: chats
         onStreamChanged: {
-            if (chats.streamText === "") { streamTimer.stop(); page.shownStream = "" }
-            else if (!streamTimer.running) streamTimer.start()
+            if (chats.streamText === "" && chats.streamThinking === "") {
+                streamTimer.stop(); page.shownStream = ""; page.shownThinking = ""
+            } else if (!streamTimer.running) {
+                streamTimer.start()
+            }
         }
         onSendingChanged: list.toEnd()
         onConversationChanged: list.toEnd()
@@ -82,6 +91,29 @@ Page {
 
         footer: Column {
             width: list.width
+            // Claude's thinking while it streams in (done: "Thought process" row).
+            Column {
+                visible: chats.sending && page.shownThinking !== ""
+                x: 2 * Theme.horizontalPageMargin
+                width: parent.width - 3 * Theme.horizontalPageMargin
+                Label {
+                    width: parent.width
+                    text: "\u2026 " + qsTr("Thought process")
+                    font.italic: true
+                    font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
+                    color: Theme.secondaryHighlightColor
+                }
+                Label {
+                    width: parent.width
+                    text: page.shownThinking
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.italic: true
+                    font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
+                    color: Theme.secondaryColor
+                }
+                Item { width: 1; height: Theme.paddingSmall }
+            }
             MessageBubble {
                 visible: chats.sending && page.shownStream !== ""
                 fromUser: false
