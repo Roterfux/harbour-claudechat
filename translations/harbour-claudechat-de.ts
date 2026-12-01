@@ -73,8 +73,8 @@
     </message>
     <message>
         <location filename="../src/chatclient.cpp" line="142"/>
-        <source>Thinking</source>
-        <translation>Denkt nach</translation>
+        <source>Thought process</source>
+        <translation>Denkprozess</translation>
     </message>
     <message>
         <location filename="../src/chatclient.cpp" line="158"/>
@@ -147,7 +147,7 @@
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="786"/>
+        <location filename="../src/chatclient.cpp" line="789"/>
         <source>Thinking...</source>
         <translation>Denkt nach...</translation>
     </message>
@@ -155,57 +155,62 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="32"/>
+        <location filename="../qml/pages/ChatPage.qml" line="41"/>
         <source>Loading chat...</source>
         <translation>Chat wird geladen...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="49"/>
+        <location filename="../qml/pages/ChatPage.qml" line="58"/>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="49"/>
+        <location filename="../qml/pages/ChatPage.qml" line="58"/>
         <source>New chat</source>
         <translation>Neuer Chat</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="55"/>
+        <location filename="../qml/pages/ChatPage.qml" line="64"/>
         <source>Attach file</source>
         <translation>Datei anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="60"/>
+        <location filename="../qml/pages/ChatPage.qml" line="69"/>
         <source>Open in browser</source>
         <translation>Im Browser öffnen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="65"/>
+        <location filename="../qml/pages/ChatPage.qml" line="74"/>
         <source>Reload</source>
         <translation>Neu laden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="93"/>
+        <location filename="../qml/pages/ChatPage.qml" line="101"/>
+        <source>Thought process</source>
+        <translation>Denkprozess</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/ChatPage.qml" line="125"/>
         <source>Claude is thinking...</source>
         <translation>Claude denkt nach...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="94"/>
+        <location filename="../qml/pages/ChatPage.qml" line="126"/>
         <source>Claude is writing...</source>
         <translation>Claude schreibt...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="110"/>
+        <location filename="../qml/pages/ChatPage.qml" line="142"/>
         <source>Ask Claude anything</source>
         <translation>Frag Claude, was du willst</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="111"/>
+        <location filename="../qml/pages/ChatPage.qml" line="143"/>
         <source>Attach text files, images or PDFs with +</source>
         <translation>Textdateien, Bilder oder PDFs mit + anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="126"/>
+        <location filename="../qml/pages/ChatPage.qml" line="158"/>
         <source>Message Claude</source>
         <translation>Nachricht an Claude</translation>
     </message>
@@ -224,8 +229,8 @@
     </message>
     <message>
         <location filename="../src/codeclient.cpp" line="516"/>
-        <source>Thinking</source>
-        <translation>Denkt nach</translation>
+        <source>Thought process</source>
+        <translation>Denkprozess</translation>
     </message>
     <message>
         <location filename="../src/codeclient.cpp" line="587"/>
@@ -337,12 +342,12 @@
 <context>
     <name>DetailRow</name>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="35"/>
+        <location filename="../qml/components/DetailRow.qml" line="38"/>
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="51"/>
+        <location filename="../qml/components/DetailRow.qml" line="54"/>
         <source>%1 link(s)</source>
         <translation>%1 Link(s)</translation>
     </message>

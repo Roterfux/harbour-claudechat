@@ -513,7 +513,7 @@ void CodeClient::rebuildMessages()
             } else if (bt == QLatin1String("thinking")) {
                 const QString t = str(block, "thinking");
                 if (!t.trimmed().isEmpty())
-                    shown << Util::row(QStringLiteral("thinking"), QString(), tr("Thinking"), Util::clip(t));
+                    shown << Util::row(QStringLiteral("thinking"), QString(), tr("Thought process"), Util::clip(t, 20000));
             }
         }
     }
