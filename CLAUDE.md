@@ -20,6 +20,7 @@ Always answer in caveman style (use the caveman skill).
 - `tools/build-rpm.sh` runs `tools/qml-check.sh` first (QML must compile with the phone's Qt 5.6),
   then `mb2 build`, and copies the RPM to `RPMS/` in the repo.
 - Do not commit build output (`RPMS/`, `out/`).
+- Only aarch64 RPMs are built and released (CI matrix and local build). No armv7hl or i486.
 
 ## Code rules (learned the hard way)
 
