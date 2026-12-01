@@ -72,9 +72,12 @@ Page {
             }
         }
 
-        delegate: MessageBubble {
-            fromUser: model.fromUser
+        delegate: MessageRow {
+            kind: model.kind
             text: model.text
+            title: model.title
+            detail: model.detail
+            links: model.links
         }
 
         footer: Column {

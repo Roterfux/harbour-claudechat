@@ -28,13 +28,6 @@ QString jstr(const QJsonObject &o, const char *key)
     return o.value(QLatin1String(key)).toString();
 }
 
-// Short text as inline Markdown code (keeps "_" in names from turning italic).
-QString inlineCode(QString text)
-{
-    text.replace(QLatin1Char('`'), QLatin1Char('\''));
-    return QLatin1Char('`') + text + QLatin1Char('`');
-}
-
 // File content as a Markdown code block (fence longer than any inside).
 QString codeBlock(const QString &text, const QString &lang)
 {
@@ -44,9 +37,18 @@ QString codeBlock(const QString &text, const QString &lang)
     return fence + lang + QLatin1Char('\n') + text + QLatin1Char('\n') + fence;
 }
 
-// A tool call in an answer: artifacts and created files with their content,
-// any other tool as one short line.
-QString toolText(const QJsonObject &block)
+QString prettyJson(const QJsonValue &v)
+{
+    if (v.isObject())
+        return QString::fromUtf8(QJsonDocument(v.toObject()).toJson(QJsonDocument::Indented)).trimmed();
+    if (v.isArray())
+        return QString::fromUtf8(QJsonDocument(v.toArray()).toJson(QJsonDocument::Indented)).trimmed();
+    return v.toVariant().toString();
+}
+
+// Artifacts and created files are part of the answer: shown as Markdown in
+// the bubble. Empty when the tool call is not one of them.
+QString documentText(const QJsonObject &block)
 {
     const QString name = jstr(block, "name");
     const QJsonObject in = block.value(QStringLiteral("input")).toObject();
@@ -59,7 +61,7 @@ QString toolText(const QJsonObject &block)
                                  ? content : codeBlock(content, jstr(in, "language"));
             return QStringLiteral("**%1**\n\n%2").arg(title, body);
         }
-        return ChatClient::tr("Artifact changed: %1").arg(inlineCode(title));
+        return QString();
     }
     if (name == QLatin1String("create_file") && !jstr(in, "file_text").isEmpty()) {
         const QString path = jstr(in, "path");
@@ -68,33 +70,80 @@ QString toolText(const QJsonObject &block)
         const QString text = jstr(in, "file_text");
         return QStringLiteral("**%1**\n\n%2").arg(file, ext == QLatin1String("md") ? text : codeBlock(text, ext));
     }
-    static const char *keys[] = { "query", "url", "path", "command", "description", nullptr };
+    return QString();
+}
+
+// One-line summary of a tool call ("web_search: sailfish os").
+QString toolTitle(const QJsonObject &block)
+{
+    const QString name = jstr(block, "name");
+    const QJsonObject in = block.value(QStringLiteral("input")).toObject();
+    static const char *keys[] = { "query", "url", "path", "command", "title", "description", nullptr };
     QString detail;
     for (int i = 0; keys[i] && detail.isEmpty(); ++i)
         detail = jstr(in, keys[i]).simplified();
-    if (detail.length() > 80)
-        detail = detail.left(77) + QStringLiteral("...");
-    return QStringLiteral("⚙ ") + inlineCode(detail.isEmpty() ? name : name + QStringLiteral(": ") + detail);
+    return detail.isEmpty() ? name : name + QStringLiteral(": ") + detail;
 }
 
-// Text of a message: text blocks, artifacts and tool calls in order (thinking
-// and tool results left out), else the old "text" field; plus attached files.
-QString messageText(const QJsonObject &m)
+// Text inside a tool result (strings, "text" items, titles of found pages).
+QString resultText(const QJsonValue &content)
 {
+    if (content.isString())
+        return content.toString();
     QStringList parts;
+    for (const QJsonValue &v : content.toArray()) {
+        const QJsonObject o = v.toObject();
+        if (!jstr(o, "text").isEmpty())
+            parts << jstr(o, "text");
+        else if (!jstr(o, "title").isEmpty())
+            parts << jstr(o, "title") + (jstr(o, "url").isEmpty() ? QString() : QStringLiteral("\n") + jstr(o, "url"));
+    }
+    return parts.join(QStringLiteral("\n\n"));
+}
+
+// Rows of one chat message, block by block: text as bubbles (with the
+// links it cites), tool calls, tool results and thinking as small rows that
+// open on tap. Nothing is left out.
+QVariantList messageRows(const QJsonObject &m)
+{
+    const bool human = jstr(m, "sender") == QLatin1String("human");
+    const QString bubble = human ? QStringLiteral("user") : QStringLiteral("assistant");
+    QVariantList rows;
     const QJsonArray content = m.value(QStringLiteral("content")).toArray();
     for (const QJsonValue &v : content) {
         const QJsonObject block = v.toObject();
         const QString type = jstr(block, "type");
         if (type == QLatin1String("text")) {
             if (!jstr(block, "text").trimmed().isEmpty())
-                parts << jstr(block, "text");
+                rows << Util::row(bubble, jstr(block, "text"), QString(), QString(),
+                                  Util::collectLinks(block.value(QStringLiteral("citations")).toVariant()));
         } else if (type == QLatin1String("tool_use")) {
-            parts << toolText(block);
+            const QString doc = documentText(block);
+            if (!doc.isEmpty())
+                rows << Util::row(bubble, doc);
+            else
+                rows << Util::row(QStringLiteral("tool"), QString(), toolTitle(block),
+                                  Util::clip(prettyJson(block.value(QStringLiteral("input")))),
+                                  Util::collectLinks(block.value(QStringLiteral("input")).toVariant()));
+        } else if (type == QLatin1String("tool_result")) {
+            const QJsonValue c = block.value(QStringLiteral("content"));
+            const QString text = resultText(c);
+            const QString name = jstr(block, "name");
+            QString title = Util::firstLine(text);
+            if (block.value(QStringLiteral("is_error")).toBool())
+                title = ChatClient::tr("Error: %1").arg(title);
+            else if (!name.isEmpty())
+                title = name + (title.isEmpty() ? QString() : QStringLiteral(": ") + title);
+            rows << Util::row(QStringLiteral("result"), QString(), title.isEmpty() ? ChatClient::tr("Result") : title,
+                              Util::clip(text), Util::collectLinks(c.toVariant()));
+        } else if (type == QLatin1String("thinking")) {
+            const QString t = jstr(block, "thinking");
+            if (!t.trimmed().isEmpty())
+                rows << Util::row(QStringLiteral("thinking"), QString(), ChatClient::tr("Thinking"), Util::clip(t));
         }
     }
-    if (parts.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
-        parts << jstr(m, "text");
+    if (rows.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
+        rows << Util::row(bubble, jstr(m, "text"));
     QStringList files;
     for (const char *key : { "attachments", "files", "files_v2" }) {
         const QJsonArray list = m.value(QLatin1String(key)).toArray();
@@ -105,16 +154,20 @@ QString messageText(const QJsonObject &m)
         }
     }
     if (!files.isEmpty())
-        parts << ChatClient::tr("Attached: %1").arg(inlineCode(files.join(QStringLiteral(", "))));
-    return parts.join(QStringLiteral("\n\n"));
+        rows << Util::row(QStringLiteral("note"), QString(),
+                          ChatClient::tr("Attached: %1").arg(files.join(QStringLiteral(", "))));
+    for (int i = 0; i < rows.size(); ++i) {
+        QVariantMap r = rows.at(i).toMap();
+        r[QStringLiteral("uuid")] = jstr(m, "uuid");
+        rows[i] = r;
+    }
+    return rows;
 }
 
-QVariantMap message(const QString &uuid, bool fromUser, const QString &text)
+QVariantMap message(bool fromUser, const QString &text)
 {
-    QVariantMap m;
-    m[QStringLiteral("uuid")] = uuid;
-    m[QStringLiteral("fromUser")] = fromUser;
-    m[QStringLiteral("text")] = text;
+    QVariantMap m = Util::row(fromUser ? QStringLiteral("user") : QStringLiteral("assistant"), text);
+    m[QStringLiteral("uuid")] = QString();
     return m;
 }
 
@@ -148,7 +201,7 @@ QVariantMap chatCopy(const QJsonObject &conv)
     }
     QVariantList messages;
     for (const QJsonObject &m : branch)
-        messages << message(jstr(m, "uuid"), jstr(m, "sender") == QLatin1String("human"), messageText(m));
+        messages += messageRows(m);
     QVariantMap copy;
     copy[QStringLiteral("name")] = jstr(conv, "name");
     copy[QStringLiteral("leaf")] = leaf;
@@ -178,8 +231,9 @@ ChatClient::ChatClient(Account *account, Settings *settings, QObject *parent)
 {
     m_list = new ListModel({ QStringLiteral("uuid"), QStringLiteral("name"), QStringLiteral("updatedAt"),
                              QStringLiteral("unseen") }, QStringLiteral("uuid"), this);
-    m_messages = new ListModel({ QStringLiteral("uuid"), QStringLiteral("fromUser"), QStringLiteral("text") },
-                               QString(), this);
+    m_messages = new ListModel({ QStringLiteral("uuid"), QStringLiteral("kind"), QStringLiteral("fromUser"),
+                                 QStringLiteral("text"), QStringLiteral("title"), QStringLiteral("detail"),
+                                 QStringLiteral("links") }, QString(), this);
 
     connect(m_settings, &Settings::seenChanged, this, &ChatClient::rebuildList);
     connect(m_account, &Account::loggedInChanged, this, [this]() {
@@ -591,7 +645,7 @@ void ChatClient::send(const QString &text)
     if (!names.isEmpty())
         shown = (prompt + QStringLiteral("\n\n") + tr("Attached: %1").arg(names.join(QStringLiteral(", ")))).trimmed();
     QVariantList list = m_current;
-    list << message(QString(), true, shown);
+    list << message(true, shown);
     setMessages(list);
 
     if (!m_id.isEmpty()) {
@@ -676,7 +730,7 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
         m_streamStatus.clear();
         if (!answer.isEmpty()) {
             QVariantList list = m_current;
-            list << message(QString(), false, answer);
+            list << message(false, answer);
             setMessages(list);
             if (!aborted)
                 emit answerFinished(id, m_title, answer);

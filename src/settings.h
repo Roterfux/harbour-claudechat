@@ -17,7 +17,6 @@ class Settings : public QObject
     Q_PROPERTY(qreal textScale READ textScale WRITE setTextScale NOTIFY textScaleChanged)
     Q_PROPERTY(bool notifyChats READ notifyChats WRITE setNotifyChats NOTIFY notifyChanged)
     Q_PROPERTY(bool notifyCode READ notifyCode WRITE setNotifyCode NOTIFY notifyChanged)
-    Q_PROPERTY(bool showTools READ showTools WRITE setShowTools NOTIFY showToolsChanged)
     Q_PROPERTY(int startTab READ startTab WRITE setStartTab NOTIFY startTabChanged)
 
 public:
@@ -32,8 +31,6 @@ public:
     void setNotifyChats(bool on);
     bool notifyCode() const { return m_notifyCode; }
     void setNotifyCode(bool on);
-    bool showTools() const { return m_showTools; }
-    void setShowTools(bool on);
     int startTab() const { return m_startTab; }
     void setStartTab(int tab);
 
@@ -49,7 +46,6 @@ public:
 signals:
     void textScaleChanged();
     void notifyChanged();
-    void showToolsChanged();
     void startTabChanged();
     void seenChanged();
 
@@ -61,7 +57,6 @@ private:
     qreal m_textScale = 0.85;
     bool m_notifyChats = true;
     bool m_notifyCode = true;
-    bool m_showTools = false;
     int m_startTab = 0;
     QHash<QString, QString> m_seen;
 };
