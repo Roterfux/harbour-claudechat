@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [aarch64, armv7hl, i486]
+        arch: [aarch64]   # only aarch64 is built (wish of the owner)
     steps:
       - uses: actions/checkout@v4
 
