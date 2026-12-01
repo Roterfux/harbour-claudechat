@@ -85,4 +85,4 @@ wsl -d FedoraLinux-44 -- sh /mnt/c/Users/jgrei/PycharmProjects/PythonProject/har
 ```
 
 The script checks all QML with the phone's Qt 5.6 first; the RPM lands in `RPMS/`.
-GitHub Actions builds aarch64, armv7hl and i486 for every pull request.
+GitHub Actions builds the aarch64 RPM for every pull request (only aarch64).
