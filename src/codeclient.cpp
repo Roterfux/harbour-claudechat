@@ -461,6 +461,7 @@ void CodeClient::addEvents(const QVariantList &events)
 void CodeClient::rebuildMessages()
 {
     QVariantList shown;
+    QStringList seen;            // sources of file rows already shown
     for (const QVariant &v : m_events) {
         const QVariantMap ev = v.toMap();
         const QString type = str(ev, "type");
@@ -474,11 +475,25 @@ void CodeClient::rebuildMessages()
             shown << (isTechnical(t) ? Util::row(QStringLiteral("note"), QString(), Util::firstLine(t), Util::clip(t),
                                                  Util::collectLinks(t))
                                      : Util::row(type, t));
+            Util::fileLinks(t, shown, seen);
             continue;
         }
         for (const QVariant &b : content.toList()) {
             const QVariantMap block = b.toMap();
             const QString bt = str(block, "type");
+            QVariantList files;
+            Util::fileLinks(block, files, seen);
+            if (bt == QLatin1String("tool_use")) {
+                // Files Claude writes: saved from the text in the event.
+                const QVariantMap in = block.value(QStringLiteral("input")).toMap();
+                const QString path = str(in, "file_path");
+                const QString text = str(in, "content");
+                const QString source = QStringLiteral("inline:") + str(block, "id") + QLatin1Char('/') + path;
+                if (!path.isEmpty() && !text.isEmpty() && !seen.contains(source)) {
+                    seen << source;
+                    files.prepend(Util::fileRow(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), source, text));
+                }
+            }
             if (bt == QLatin1String("text")) {
                 const QString t = str(block, "text");
                 if (t.trimmed().isEmpty())
@@ -515,6 +530,7 @@ void CodeClient::rebuildMessages()
                 if (!t.trimmed().isEmpty())
                     shown << Util::row(QStringLiteral("thinking"), QString(), tr("Thought process"), Util::clip(t, 20000));
             }
+            shown += files;
         }
     }
     m_messages->setItems(shown);

@@ -137,15 +137,42 @@ QVariantList messageRows(const QJsonObject &m)
     const bool human = jstr(m, "sender") == QLatin1String("human");
     const QString bubble = human ? QStringLiteral("user") : QStringLiteral("assistant");
     QVariantList rows;
-    QStringList outputs;
+    QStringList outputs;         // sandbox files (/mnt/user-data/outputs/...)
+    QVariantList files;          // file rows, after the message
+    QStringList seen;            // their sources
+    QStringList written;         // sandbox files offered with their text
+    auto addFile = [&](const QString &name, const QString &source, const QString &content) {
+        if (name.isEmpty() || seen.contains(source))
+            return;
+        seen << source;
+        files << Util::fileRow(name, source, content);
+    };
     const QJsonArray content = m.value(QStringLiteral("content")).toArray();
     for (const QJsonValue &v : content) {
         const QJsonObject block = v.toObject();
         const QString type = jstr(block, "type");
-        if (type == QLatin1String("tool_use"))
+        if (type == QLatin1String("tool_use")) {
+            const QJsonObject in = block.value(QStringLiteral("input")).toObject();
+            const QString name = jstr(block, "name");
+            // Artifacts and created files: saved from the text in the app.
+            if (name == QLatin1String("artifacts") && !jstr(in, "content").isEmpty()) {
+                const QString title = jstr(in, "title").isEmpty() ? jstr(in, "id") : jstr(in, "title");
+                addFile(Util::artifactFileName(title, jstr(in, "type"), jstr(in, "language")),
+                        QStringLiteral("inline:artifact/") + jstr(in, "id") + QLatin1Char('/') + jstr(block, "id"),
+                        jstr(in, "content"));
+            } else if (name == QLatin1String("create_file") && !jstr(in, "file_text").isEmpty()) {
+                const QString path = jstr(in, "path");
+                addFile(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), QStringLiteral("inline:") + path,
+                        jstr(in, "file_text"));
+                written << path;
+            }
             collectFiles(block.value(QStringLiteral("input")), outputs);
-        else if (type == QLatin1String("tool_result"))
+        } else if (type == QLatin1String("tool_result")) {
             collectFiles(block.value(QStringLiteral("content")), outputs);
+        } else if (type == QLatin1String("text")) {
+            collectFiles(block.value(QStringLiteral("text")), outputs);
+        }
+        Util::fileLinks(block.toVariantMap(), files, seen);
         if (type == QLatin1String("text")) {
             if (!jstr(block, "text").trimmed().isEmpty())
                 rows << Util::row(bubble, jstr(block, "text"), QString(), QString(),
@@ -175,23 +202,42 @@ QVariantList messageRows(const QJsonObject &m)
                 rows << Util::row(QStringLiteral("thinking"), QString(), ChatClient::tr("Thought process"), Util::clip(t, 20000));
         }
     }
-    // One row per file to download (title: name, detail: path in the chat).
+    // Files Claude made in the sandbox: fetched from the chat.
     for (const QString &path : outputs)
-        rows << Util::row(QStringLiteral("file"), QString(), path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), path);
+        if (!written.contains(path))
+            addFile(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), QStringLiteral("wiggle:") + path, QString());
     if (rows.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
         rows << Util::row(bubble, jstr(m, "text"));
-    QStringList files;
-    for (const char *key : { "attachments", "files", "files_v2" }) {
-        const QJsonArray list = m.value(QLatin1String(key)).toArray();
-        for (const QJsonValue &v : list) {
-            const QString n = jstr(v.toObject(), "file_name");
-            if (!n.isEmpty() && !files.contains(n))
-                files << n;
+    // Your uploads: pasted text from the app, files and images from claude.ai.
+    for (const QJsonValue &v : m.value(QStringLiteral("attachments")).toArray()) {
+        const QJsonObject a = v.toObject();
+        const QString text = jstr(a, "extracted_content");
+        if (text.isEmpty())
+            continue;
+        addFile(jstr(a, "file_name").isEmpty() ? ChatClient::tr("Pasted text.txt") : jstr(a, "file_name"),
+                QStringLiteral("inline:attachment/") + jstr(a, "id") + QLatin1Char('/') + jstr(a, "file_name"), text);
+    }
+    for (const char *key : { "files", "files_v2" }) {
+        for (const QJsonValue &v : m.value(QLatin1String(key)).toArray()) {
+            const QJsonObject f = v.toObject();
+            QString url = f.value(QStringLiteral("document_asset")).toObject().value(QStringLiteral("url")).toString();
+            if (url.isEmpty())
+                url = f.value(QStringLiteral("preview_asset")).toObject().value(QStringLiteral("url")).toString();
+            if (url.isEmpty())
+                url = jstr(f, "preview_url");
+            if (url.isEmpty())
+                url = jstr(f, "url");
+            if (url.isEmpty())
+                url = jstr(f, "thumbnail_url");
+            if (url.isEmpty() && !jstr(f, "file_uuid").isEmpty())
+                url = QStringLiteral("/api/%1/files/%2/contents").arg(QStringLiteral("{org}"), jstr(f, "file_uuid"));
+            if (url.isEmpty())
+                continue;
+            addFile(jstr(f, "file_name"), url.startsWith(QLatin1String("http")) ? QStringLiteral("url:") + url
+                                                                                  : QStringLiteral("api:") + url, QString());
         }
     }
-    if (!files.isEmpty())
-        rows << Util::row(QStringLiteral("note"), QString(),
-                          ChatClient::tr("Attached: %1").arg(files.join(QStringLiteral(", "))));
+    rows += files;
     for (int i = 0; i < rows.size(); ++i) {
         QVariantMap r = rows.at(i).toMap();
         r[QStringLiteral("uuid")] = jstr(m, "uuid");
@@ -888,40 +934,5 @@ void ChatClient::remove(const QString &uuid)
         if (uuid == m_id)
             newChat();
         refresh();
-    });
-}
-
-// A file Claude made in this chat: fetched with the session key (a browser
-// without it could not), saved to ~/Downloads/Claude, then opened.
-// Endpoint as used by the claude.ai web client (not verified).
-void ChatClient::download(const QString &path)
-{
-    if (m_id.isEmpty() || path.isEmpty())
-        return;
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("path"), path);
-    QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/conversations/") + m_id
-                                      + QStringLiteral("/wiggle/download-file?") + q.toString(QUrl::FullyEncoded));
-    emit downloadChanged(path, QString(), QString(), true);
-    connect(r, &QNetworkReply::finished, this, [this, r, path]() {
-        const Account::Result res = m_account->finish(r, false);   // a failed download never logs out
-        if (!res.ok) {
-            emit downloadChanged(path, QString(), tr("Download failed: %1").arg(res.error), false);
-            return;
-        }
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + QStringLiteral("/Claude");
-        QDir().mkpath(dir);
-        const QFileInfo name(path);
-        QString target = dir + QLatin1Char('/') + name.fileName();
-        for (int n = 2; QFile::exists(target); ++n)
-            target = dir + QLatin1Char('/') + name.completeBaseName() + QStringLiteral(" (%1)").arg(n)
-                     + (name.suffix().isEmpty() ? QString() : QLatin1Char('.') + name.suffix());
-        QFile f(target);
-        if (!f.open(QIODevice::WriteOnly) || f.write(res.body) != res.body.size()) {
-            emit downloadChanged(path, QString(), tr("Cannot save %1").arg(target), false);
-            return;
-        }
-        f.close();
-        emit downloadChanged(path, target, QString(), false);
     });
 }
