@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -15,6 +16,9 @@
 #include <QJsonObject>
 #include <QMimeDatabase>
 #include <QNetworkReply>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QUrlQuery>
 #include <QTimeZone>
 #include <QTimer>
 
@@ -101,6 +105,30 @@ QString resultText(const QJsonValue &content)
     return parts.join(QStringLiteral("\n\n"));
 }
 
+// Files Claude made for download (claude.ai shows them as download cards):
+// paths under /mnt/user-data/outputs/ in tool calls and tool results.
+void collectFiles(const QJsonValue &v, QStringList &files)
+{
+    if (v.isString()) {
+        static const QRegularExpression re(QStringLiteral("/mnt/user-data/outputs/[^\\s\"'<>)\\]]+"));
+        QRegularExpressionMatchIterator it = re.globalMatch(v.toString());
+        while (it.hasNext()) {
+            QString p = it.next().captured(0);
+            while (p.endsWith(QLatin1Char('.')) || p.endsWith(QLatin1Char(',')) || p.endsWith(QLatin1Char(':')))
+                p.chop(1);
+            if (!p.endsWith(QLatin1Char('/')) && !files.contains(p))
+                files << p;
+        }
+    } else if (v.isArray()) {
+        for (const QJsonValue &x : v.toArray())
+            collectFiles(x, files);
+    } else if (v.isObject()) {
+        const QJsonObject o = v.toObject();
+        for (auto it = o.constBegin(); it != o.constEnd(); ++it)
+            collectFiles(it.value(), files);
+    }
+}
+
 // Rows of one chat message, block by block: text as bubbles (with the
 // links it cites), tool calls, tool results and thinking as small rows that
 // open on tap. Nothing is left out.
@@ -109,10 +137,15 @@ QVariantList messageRows(const QJsonObject &m)
     const bool human = jstr(m, "sender") == QLatin1String("human");
     const QString bubble = human ? QStringLiteral("user") : QStringLiteral("assistant");
     QVariantList rows;
+    QStringList outputs;
     const QJsonArray content = m.value(QStringLiteral("content")).toArray();
     for (const QJsonValue &v : content) {
         const QJsonObject block = v.toObject();
         const QString type = jstr(block, "type");
+        if (type == QLatin1String("tool_use"))
+            collectFiles(block.value(QStringLiteral("input")), outputs);
+        else if (type == QLatin1String("tool_result"))
+            collectFiles(block.value(QStringLiteral("content")), outputs);
         if (type == QLatin1String("text")) {
             if (!jstr(block, "text").trimmed().isEmpty())
                 rows << Util::row(bubble, jstr(block, "text"), QString(), QString(),
@@ -142,6 +175,9 @@ QVariantList messageRows(const QJsonObject &m)
                 rows << Util::row(QStringLiteral("thinking"), QString(), ChatClient::tr("Thought process"), Util::clip(t, 20000));
         }
     }
+    // One row per file to download (title: name, detail: path in the chat).
+    for (const QString &path : outputs)
+        rows << Util::row(QStringLiteral("file"), QString(), path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), path);
     if (rows.isEmpty() && !jstr(m, "text").trimmed().isEmpty())
         rows << Util::row(bubble, jstr(m, "text"));
     QStringList files;
@@ -852,5 +888,40 @@ void ChatClient::remove(const QString &uuid)
         if (uuid == m_id)
             newChat();
         refresh();
+    });
+}
+
+// A file Claude made in this chat: fetched with the session key (a browser
+// without it could not), saved to ~/Downloads/Claude, then opened.
+// Endpoint as used by the claude.ai web client (not verified).
+void ChatClient::download(const QString &path)
+{
+    if (m_id.isEmpty() || path.isEmpty())
+        return;
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("path"), path);
+    QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/conversations/") + m_id
+                                      + QStringLiteral("/wiggle/download-file?") + q.toString(QUrl::FullyEncoded));
+    emit downloadChanged(path, QString(), QString(), true);
+    connect(r, &QNetworkReply::finished, this, [this, r, path]() {
+        const Account::Result res = m_account->finish(r, false);   // a failed download never logs out
+        if (!res.ok) {
+            emit downloadChanged(path, QString(), tr("Download failed: %1").arg(res.error), false);
+            return;
+        }
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + QStringLiteral("/Claude");
+        QDir().mkpath(dir);
+        const QFileInfo name(path);
+        QString target = dir + QLatin1Char('/') + name.fileName();
+        for (int n = 2; QFile::exists(target); ++n)
+            target = dir + QLatin1Char('/') + name.completeBaseName() + QStringLiteral(" (%1)").arg(n)
+                     + (name.suffix().isEmpty() ? QString() : QLatin1Char('.') + name.suffix());
+        QFile f(target);
+        if (!f.open(QIODevice::WriteOnly) || f.write(res.body) != res.body.size()) {
+            emit downloadChanged(path, QString(), tr("Cannot save %1").arg(target), false);
+            return;
+        }
+        f.close();
+        emit downloadChanged(path, target, QString(), false);
     });
 }
