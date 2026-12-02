@@ -29,11 +29,12 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
   Pages an answer cites: "Sources" under the bubble. Links in your own
   messages are clickable. Long press copies.
 - Attachments: text/code files inline, images and PDFs uploaded.
-- Downloads of any kind are rows "↓ name"; tap saves to `~/Downloads/Claude` and
-  opens the file:
+- Downloads of any kind are buttons (file name, "Download"); tap saves to
+  `~/Downloads/Claude` inside the app (no browser) and opens the file:
   - files Claude makes in a chat (`/mnt/user-data/outputs/...`,
     `GET …/conversations/{id}/wiggle/download-file?path=…`, unverified),
-  - artifacts and created files (saved from their text),
+  - artifacts and created files (saved from their text; updated artifacts as
+    the newest version),
   - your uploads (pasted text, files, images: `files_v2` asset URLs),
   - links to files (.pdf, .zip, .png, .mp3, .apk, ...) in answers, tool results
     and Code sessions,
@@ -53,7 +54,7 @@ Uses the private API of the claude.ai web client; claude.ai can change it at any
 | --- | --- |
 | Account | `GET /api/organizations` |
 | Chat list | `GET /api/organizations/{org}/chat_conversations?limit=100` |
-| Messages | `GET …/chat_conversations/{id}?tree=False&rendering_mode=messages` |
+| Messages | `GET …/chat_conversations/{id}?tree=False&rendering_mode=messages&render_all_tools=true` |
 | New chat | `POST …/chat_conversations` |
 | Send (SSE stream) | `POST …/chat_conversations/{id}/completion` |
 | Title | `POST …/chat_conversations/{id}/title` |

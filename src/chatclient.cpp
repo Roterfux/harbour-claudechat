@@ -25,7 +25,7 @@
 namespace {
 
 const QString RootParent = QStringLiteral("00000000-0000-4000-8000-000000000000");
-const QString ChatQuery = QStringLiteral("?tree=False&rendering_mode=messages");
+const QString ChatQuery = QStringLiteral("?tree=False&rendering_mode=messages&render_all_tools=true");
 
 QString jstr(const QJsonObject &o, const char *key)
 {
@@ -132,7 +132,11 @@ void collectFiles(const QJsonValue &v, QStringList &files)
 // Rows of one chat message, block by block: text as bubbles (with the
 // links it cites), tool calls, tool results and thinking as small rows that
 // open on tap. Nothing is left out.
-QVariantList messageRows(const QJsonObject &m)
+struct Artifact { QString name; QString content; };
+
+// artifacts: each artifact's latest text so far in the chat (updates apply
+// their old_str -> new_str to it), so every version can be saved.
+QVariantList messageRows(const QJsonObject &m, QHash<QString, Artifact> &artifacts)
 {
     const bool human = jstr(m, "sender") == QLatin1String("human");
     const QString bubble = human ? QStringLiteral("user") : QStringLiteral("assistant");
@@ -155,11 +159,19 @@ QVariantList messageRows(const QJsonObject &m)
             const QJsonObject in = block.value(QStringLiteral("input")).toObject();
             const QString name = jstr(block, "name");
             // Artifacts and created files: saved from the text in the app.
-            if (name == QLatin1String("artifacts") && !jstr(in, "content").isEmpty()) {
-                const QString title = jstr(in, "title").isEmpty() ? jstr(in, "id") : jstr(in, "title");
-                addFile(Util::artifactFileName(title, jstr(in, "type"), jstr(in, "language")),
-                        QStringLiteral("inline:artifact/") + jstr(in, "id") + QLatin1Char('/') + jstr(block, "id"),
-                        jstr(in, "content"));
+            if (name == QLatin1String("artifacts")) {
+                const QString aid = jstr(in, "id");
+                Artifact &a = artifacts[aid];
+                const QString title = jstr(in, "title").isEmpty() ? (a.name.isEmpty() ? aid : QString()) : jstr(in, "title");
+                if (!title.isEmpty())
+                    a.name = Util::artifactFileName(title, jstr(in, "type"), jstr(in, "language"));
+                if (!jstr(in, "content").isEmpty())
+                    a.content = jstr(in, "content");
+                else if (jstr(in, "command") == QLatin1String("update") && !jstr(in, "old_str").isEmpty())
+                    a.content.replace(jstr(in, "old_str"), jstr(in, "new_str"));
+                if (!a.content.isEmpty())
+                    addFile(a.name, QStringLiteral("inline:artifact/") + aid + QLatin1Char('/') + jstr(block, "id"),
+                            a.content);
             } else if (name == QLatin1String("create_file") && !jstr(in, "file_text").isEmpty()) {
                 const QString path = jstr(in, "path");
                 addFile(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1), QStringLiteral("inline:") + path,
@@ -282,8 +294,9 @@ QVariantMap chatCopy(const QJsonObject &conv)
             leaf = jstr(branch.last(), "uuid");
     }
     QVariantList messages;
+    QHash<QString, Artifact> artifacts;
     for (const QJsonObject &m : branch)
-        messages += messageRows(m);
+        messages += messageRows(m, artifacts);
     QVariantMap copy;
     copy[QStringLiteral("name")] = jstr(conv, "name");
     copy[QStringLiteral("leaf")] = leaf;
