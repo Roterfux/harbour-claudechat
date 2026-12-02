@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QMap>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QRegularExpression>
@@ -152,3 +153,67 @@ QString firstLine(const QString &text, int max)
 }
 
 } // namespace Util
+
+namespace Util {
+
+QVariantMap fileRow(const QString &name, const QString &source, const QString &content)
+{
+    QVariantMap r = row(QStringLiteral("file"), content, name, source);
+    return r;
+}
+
+static void walkFiles(const QVariant &v, QVariantList &rows, QStringList &seen)
+{
+    if (v.type() == QVariant::String) {
+        static const QRegularExpression re(QStringLiteral(
+            "https?://[^\\s\"'<>()\\[\\]]+?\\.(pdf|zip|gz|tgz|bz2|xz|7z|rar|tar|docx?|xlsx?|pptx?|odt|ods|odp|csv|tsv|"
+            "json|xml|txt|md|rtf|epub|png|jpe?g|gif|webp|svg|bmp|heic|mp3|m4a|ogg|opus|flac|wav|mp4|m4v|mkv|webm|mov|avi|"
+            "apk|rpm|deb|exe|msi|dmg|iso|img|bin|ics|vcf|kml|gpx|ttf|otf|woff2?)(?=$|[?#\\s\"'<>()\\[\\],;])"),
+            QRegularExpression::CaseInsensitiveOption);
+        QRegularExpressionMatchIterator it = re.globalMatch(v.toString());
+        while (it.hasNext()) {
+            const QString url = it.next().captured(0);
+            const QString source = QStringLiteral("url:") + url;
+            if (seen.contains(source))
+                continue;
+            seen << source;
+            const QString path = QUrl(url).path();
+            rows << fileRow(QUrl::fromPercentEncoding(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1).toUtf8()), source);
+        }
+    } else if (v.type() == QVariant::List) {
+        for (const QVariant &x : v.toList())
+            walkFiles(x, rows, seen);
+    } else if (v.type() == QVariant::Map) {
+        const QVariantMap m = v.toMap();
+        for (auto it = m.constBegin(); it != m.constEnd(); ++it)
+            walkFiles(it.value(), rows, seen);
+    }
+}
+
+void fileLinks(const QVariant &data, QVariantList &rows, QStringList &seen)
+{
+    walkFiles(data, rows, seen);
+}
+
+QString artifactFileName(const QString &title, const QString &type, const QString &language)
+{
+    QString ext;
+    if (type == QLatin1String("text/markdown")) ext = QStringLiteral("md");
+    else if (type == QLatin1String("text/html")) ext = QStringLiteral("html");
+    else if (type == QLatin1String("image/svg+xml")) ext = QStringLiteral("svg");
+    else if (type == QLatin1String("application/vnd.ant.react")) ext = QStringLiteral("jsx");
+    else if (type == QLatin1String("application/vnd.ant.mermaid")) ext = QStringLiteral("mmd");
+    else if (!language.isEmpty()) {
+        static const QMap<QString, QString> map = {
+            { "python", "py" }, { "javascript", "js" }, { "typescript", "ts" }, { "bash", "sh" }, { "shell", "sh" },
+            { "cpp", "cpp" }, { "c++", "cpp" }, { "csharp", "cs" }, { "ruby", "rb" }, { "rust", "rs" },
+            { "kotlin", "kt" }, { "markdown", "md" }, { "yaml", "yml" }, { "plaintext", "txt" }, { "text", "txt" } };
+        ext = map.value(language.toLower(), language.toLower());
+    } else ext = QStringLiteral("txt");
+    QString base = title.trimmed().isEmpty() ? QStringLiteral("artifact") : title.trimmed();
+    if (base.endsWith(QLatin1Char('.') + ext, Qt::CaseInsensitive))
+        return base;
+    return base + QLatin1Char('.') + ext;
+}
+
+}

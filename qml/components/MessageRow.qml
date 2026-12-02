@@ -26,6 +26,7 @@ Loader {
         id: detailComponent
         DetailRow {
             kind: entry.kind
+            content: entry.text
             title: entry.title
             detail: entry.detail
             links: entry.links

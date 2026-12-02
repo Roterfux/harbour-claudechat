@@ -34,6 +34,17 @@ QVariantList collectLinks(const QVariant &data, int max = 30);
 // Shortened for a detail view (very long tool output).
 QString clip(const QString &text, int max = 6000);
 
+// Row of a file to download: kind "file", title the file name, detail the
+// source for Downloads::fetch, text the content of an "inline:" file.
+QVariantMap fileRow(const QString &name, const QString &source, const QString &content = QString());
+
+// Addresses of files in text or JSON-like data (path ends in .pdf, .zip,
+// .png, ...) as "url:" file rows, skipping sources in "seen".
+void fileLinks(const QVariant &data, QVariantList &rows, QStringList &seen);
+
+// File name for an artifact: title plus the extension of its type.
+QString artifactFileName(const QString &title, const QString &type, const QString &language);
+
 // First non-empty line, at most "max" characters.
 QString firstLine(const QString &text, int max = 120);
 
