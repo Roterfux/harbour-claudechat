@@ -12,7 +12,8 @@ Loader {
     property var links: []
 
     width: ListView.view ? ListView.view.width : (parent ? parent.width : 0)
-    sourceComponent: kind === "user" || kind === "assistant" ? bubbleComponent : detailComponent
+    sourceComponent: kind === "user" || kind === "assistant" ? bubbleComponent
+                     : kind === "file" ? fileComponent : detailComponent
 
     Component {
         id: bubbleComponent
@@ -23,10 +24,17 @@ Loader {
         }
     }
     Component {
+        id: fileComponent
+        FileButton {
+            name: entry.title
+            source: entry.detail
+            content: entry.text
+        }
+    }
+    Component {
         id: detailComponent
         DetailRow {
             kind: entry.kind
-            content: entry.text
             title: entry.title
             detail: entry.detail
             links: entry.links
