@@ -62,97 +62,97 @@
 <context>
     <name>ChatClient</name>
     <message>
-        <location filename="../src/chatclient.cpp" line="194"/>
+        <location filename="../src/chatclient.cpp" line="206"/>
         <source>Error: %1</source>
         <translation>Fehler: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="197"/>
+        <location filename="../src/chatclient.cpp" line="209"/>
         <source>Result</source>
         <translation>Ergebnis</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="202"/>
+        <location filename="../src/chatclient.cpp" line="214"/>
         <source>Thought process</source>
         <translation>Denkprozess</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="217"/>
+        <location filename="../src/chatclient.cpp" line="229"/>
         <source>Pasted text.txt</source>
         <translation>Eingefügter Text.txt</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="299"/>
+        <location filename="../src/chatclient.cpp" line="312"/>
         <source>Searching the web...</source>
         <translation>Sucht im Web...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="301"/>
+        <location filename="../src/chatclient.cpp" line="314"/>
         <source>Reading a web page...</source>
         <translation>Liest eine Webseite...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="303"/>
+        <location filename="../src/chatclient.cpp" line="316"/>
         <source>Writing a document...</source>
         <translation>Schreibt ein Dokument...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="305"/>
+        <location filename="../src/chatclient.cpp" line="318"/>
         <source>Searching...</source>
         <translation>Sucht...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="306"/>
+        <location filename="../src/chatclient.cpp" line="319"/>
         <source>Using %1...</source>
         <translation>Verwendet %1...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="613"/>
+        <location filename="../src/chatclient.cpp" line="626"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="635"/>
+        <location filename="../src/chatclient.cpp" line="648"/>
         <source>%1 is too large (max. 2 MB for text)</source>
         <translation>%1 ist zu groß (max. 2 MB für Text)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="640"/>
+        <location filename="../src/chatclient.cpp" line="653"/>
         <source>Cannot read %1</source>
         <translation>%1 kann nicht gelesen werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="651"/>
+        <location filename="../src/chatclient.cpp" line="664"/>
         <source>%1: only text files, images and PDFs can be attached</source>
         <translation>%1: nur Textdateien, Bilder und PDFs können angehängt werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="655"/>
+        <location filename="../src/chatclient.cpp" line="668"/>
         <source>%1 is too large (max. 30 MB)</source>
         <translation>%1 ist zu groß (max. 30 MB)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="694"/>
+        <location filename="../src/chatclient.cpp" line="707"/>
         <source>upload failed: %1</source>
         <translation>Hochladen fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="694"/>
+        <location filename="../src/chatclient.cpp" line="707"/>
         <source>no file id</source>
         <translation>keine Datei-ID</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="728"/>
+        <location filename="../src/chatclient.cpp" line="741"/>
         <source>Attached: %1</source>
         <translation>Angehängt: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="760"/>
+        <location filename="../src/chatclient.cpp" line="773"/>
         <source>Files</source>
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="871"/>
+        <location filename="../src/chatclient.cpp" line="884"/>
         <source>Thinking...</source>
         <translation>Denkt nach...</translation>
     </message>
@@ -347,32 +347,17 @@
 <context>
     <name>DetailRow</name>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="67"/>
+        <location filename="../qml/components/DetailRow.qml" line="40"/>
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="83"/>
-        <source>downloading...</source>
-        <translation>wird geladen...</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/DetailRow.qml" line="84"/>
-        <source>saved, tap to open</source>
-        <translation>gespeichert, tippen zum Öffnen</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/DetailRow.qml" line="86"/>
-        <source>tap to download</source>
-        <translation>tippen zum Herunterladen</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/DetailRow.qml" line="88"/>
+        <location filename="../qml/components/DetailRow.qml" line="56"/>
         <source>%1 words</source>
         <translation>%1 Wörter</translation>
     </message>
     <message>
-        <location filename="../qml/components/DetailRow.qml" line="89"/>
+        <location filename="../qml/components/DetailRow.qml" line="57"/>
         <source>%1 link(s)</source>
         <translation>%1 Link(s)</translation>
     </message>
@@ -398,6 +383,29 @@
         <location filename="../src/downloads.cpp" line="93"/>
         <source>Cannot save %1</source>
         <translation>%1 kann nicht gespeichert werden</translation>
+    </message>
+</context>
+<context>
+    <name>FileButton</name>
+    <message>
+        <location filename="../qml/components/FileButton.qml" line="37"/>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/FileButton.qml" line="83"/>
+        <source>downloading...</source>
+        <translation>wird geladen...</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/FileButton.qml" line="84"/>
+        <source>saved, tap to open</source>
+        <translation>gespeichert, tippen zum Öffnen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/FileButton.qml" line="86"/>
+        <source>Download</source>
+        <translation>Herunterladen</translation>
     </message>
 </context>
 <context>
