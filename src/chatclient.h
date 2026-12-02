@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE void removeAttachment(int index);
     Q_INVOKABLE void markSeen(const QString &uuid);
     Q_INVOKABLE QString titleOf(const QString &uuid) const;
+    Q_INVOKABLE void download(const QString &path);
 
 signals:
     void filterChanged();
@@ -75,6 +76,8 @@ signals:
     void errorChanged();
     void attachmentsChanged();
     void answerFinished(const QString &uuid, const QString &title, const QString &text);
+    // A download started (running), finished (localFile) or failed (error).
+    void downloadChanged(const QString &path, const QString &localFile, const QString &error, bool running);
 
 private:
     QString orgPath() const;
