@@ -14,6 +14,7 @@ HEADERS += \
     src/appservice.h \
     src/chatclient.h \
     src/codeclient.h \
+    src/downloads.h \
     src/listmodel.h \
     src/notifier.h \
     src/settings.h \
@@ -24,6 +25,7 @@ SOURCES += \
     src/appservice.cpp \
     src/chatclient.cpp \
     src/codeclient.cpp \
+    src/downloads.cpp \
     src/listmodel.cpp \
     src/main.cpp \
     src/notifier.cpp \

@@ -29,9 +29,15 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
   Pages an answer cites: "Sources" under the bubble. Links in your own
   messages are clickable. Long press copies.
 - Attachments: text/code files inline, images and PDFs uploaded.
-- Downloads: files Claude makes in a chat (`/mnt/user-data/outputs/...`) are rows
-  "↓ name"; tap downloads to `~/Downloads/Claude` and opens the file
-  (`GET …/conversations/{id}/wiggle/download-file?path=…`, unverified).
+- Downloads of any kind are rows "↓ name"; tap saves to `~/Downloads/Claude` and
+  opens the file:
+  - files Claude makes in a chat (`/mnt/user-data/outputs/...`,
+    `GET …/conversations/{id}/wiggle/download-file?path=…`, unverified),
+  - artifacts and created files (saved from their text),
+  - your uploads (pasted text, files, images: `files_v2` asset URLs),
+  - links to files (.pdf, .zip, .png, .mp3, .apk, ...) in answers, tool results
+    and Code sessions,
+  - files written in Code sessions (`Write` tool).
 - Code sessions: list with status, open (new events every 4 s), send a message, attach a text file, start a new session (reuses the
   environment of an earlier session with the same repository).
 - Dots for new answers / finished sessions since you last looked.
@@ -68,6 +74,7 @@ OpenRepos or Chum.
 | `src/account.*` | Key, organization, usage; the network layer for both APIs |
 | `src/chatclient.*` | Chats: list, open, send/stream, attachments, cache |
 | `src/codeclient.*` | Claude Code sessions: list, events, send, new session |
+| `src/downloads.*` | Saves every kind of file to ~/Downloads/Claude |
 | `src/listmodel.*` | List model that applies only differences (no flicker) |
 | `src/settings.*` | Stored settings and the seen markers |
 | `src/notifier.*`, `src/appservice.*` | Notifications and their D-Bus taps |

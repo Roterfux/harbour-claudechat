@@ -91,30 +91,41 @@ Page {
 
         footer: Column {
             width: list.width
-            // Claude's thinking while it streams in (done: "Thought process" row).
-            Column {
+            // Claude's thinking while it streams in, collapsed (tap: the newest
+            // part). Done: "Thought process" row.
+            BackgroundItem {
+                id: liveThinking
+                property bool open: false
                 visible: chats.sending && page.shownThinking !== ""
-                x: 2 * Theme.horizontalPageMargin
-                width: parent.width - 3 * Theme.horizontalPageMargin
-                Label {
-                    width: parent.width
-                    text: "\u2026 " + qsTr("Thought process")
-                    font.italic: true
-                    font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
-                    color: Theme.secondaryHighlightColor
+                width: parent.width
+                height: visible ? thinkCol.height + Theme.paddingSmall : 0
+                onClicked: open = !open
+                Connections {
+                    target: chats
+                    onSendingChanged: liveThinking.open = false
                 }
-                Label {
-                    width: parent.width
-                    text: page.shownThinking
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                    font.italic: true
-                    font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
-                    color: Theme.secondaryColor
+                Column {
+                    id: thinkCol
+                    x: 2 * Theme.horizontalPageMargin
+                    width: parent.width - 3 * Theme.horizontalPageMargin
+                    Label {
+                        width: parent.width
+                        text: "\u2026 " + qsTr("Thought process") + (liveThinking.open ? "  \u25b4" : "  \u25be")
+                        font.italic: true
+                        font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        visible: liveThinking.open
+                        width: parent.width
+                        text: page.shownThinking
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.italic: true
+                        font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
+                        color: Theme.secondaryColor
+                    }
                 }
-                Item { width: 1; height: Theme.paddingSmall }
             }
             MessageBubble {
                 visible: chats.sending && page.shownStream !== ""
