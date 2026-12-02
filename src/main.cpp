@@ -8,6 +8,7 @@
 #include "appservice.h"
 #include "chatclient.h"
 #include "codeclient.h"
+#include "downloads.h"
 #include "notifier.h"
 #include "settings.h"
 
@@ -26,6 +27,7 @@ int main(int argc, char *argv[])
     Account account(&settings);
     ChatClient chats(&account, &settings);
     CodeClient code(&account, &settings);
+    Downloads downloads(&account);
     Notifier notifier;
     AppService service;
     service.registerOnBus();
@@ -36,6 +38,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("account"), &account);
     ctx->setContextProperty(QStringLiteral("chats"), &chats);
     ctx->setContextProperty(QStringLiteral("code"), &code);
+    ctx->setContextProperty(QStringLiteral("downloads"), &downloads);
     ctx->setContextProperty(QStringLiteral("notifier"), &notifier);
     ctx->setContextProperty(QStringLiteral("appService"), &service);
     view->setSource(SailfishApp::pathToMainQml());
