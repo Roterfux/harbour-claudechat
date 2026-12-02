@@ -29,6 +29,9 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
   Pages an answer cites: "Sources" under the bubble. Links in your own
   messages are clickable. Long press copies.
 - Attachments: text/code files inline, images and PDFs uploaded.
+- Downloads: files Claude makes in a chat (`/mnt/user-data/outputs/...`) are rows
+  "↓ name"; tap downloads to `~/Downloads/Claude` and opens the file
+  (`GET …/conversations/{id}/wiggle/download-file?path=…`, unverified).
 - Code sessions: list with status, open (new events every 4 s), send a message, attach a text file, start a new session (reuses the
   environment of an earlier session with the same repository).
 - Dots for new answers / finished sessions since you last looked.
