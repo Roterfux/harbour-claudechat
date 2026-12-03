@@ -5,6 +5,7 @@
 #include "util.h"
 
 #include <algorithm>
+#include <functional>
 
 #include <QDir>
 #include <QFile>
@@ -404,6 +405,7 @@ void ChatClient::reset()
     m_id.clear();
     m_title.clear();
     m_leaf.clear();
+    m_chatFiles.clear();
     setMessages(QVariantList());
     rebuildList();
     setError(QString());
@@ -520,6 +522,9 @@ void ChatClient::open(const QString &uuid)
     m_id = uuid;
     m_title = titleOf(uuid);
     m_leaf.clear();
+    m_chatFiles.clear();
+    m_raw.clear();
+    m_filesRaw.clear();
     m_expect = 0;
     setError(QString());
     markSeen(uuid);
@@ -590,8 +595,9 @@ void ChatClient::load()
             setLoading(false);
             return;
         }
+        m_raw = res.body;
         const QVariantMap copy = chatCopy(QJsonDocument::fromJson(res.body).object());
-        const QVariantList fresh = copy.value(QStringLiteral("messages")).toList();
+        const QVariantList fresh = withChatFiles(copy.value(QStringLiteral("messages")).toList());
         // Just answered, but claude.ai has not stored the answer yet: keep
         // what is on screen and ask again shortly (else the answer vanishes).
         if (m_expect > 0 && fresh.size() < m_expect && m_retries < 5) {
@@ -611,7 +617,87 @@ void ChatClient::load()
         emit conversationChanged();
         setMessages(fresh);
         setLoading(false);
+        loadFiles(id);
     });
+}
+
+// All files of the chat, as the files panel of the web client lists them
+// (endpoint not verified; if it fails, only the files found in the
+// messages are shown). Missing ones are added as Download buttons.
+void ChatClient::loadFiles(const QString &id)
+{
+    QNetworkReply *r = m_account->get(orgPath() + QStringLiteral("/conversations/") + id
+                                      + QStringLiteral("/wiggle/list-files"), Account::Web, false);
+    connect(r, &QNetworkReply::finished, this, [this, r, id]() {
+        const Account::Result res = m_account->finish(r, false);
+        if (id != m_id)
+            return;
+        m_filesRaw = res.ok ? res.body : res.error.toUtf8() + "\n" + res.body;
+        if (!res.ok)
+            return;
+        // Any path in the answer: strings under /mnt/user-data/outputs and
+        // objects with a "path".
+        QStringList paths;
+        std::function<void(const QJsonValue &)> walk = [&](const QJsonValue &v) {
+            if (v.isArray()) {
+                for (const QJsonValue &x : v.toArray())
+                    walk(x);
+            } else if (v.isObject()) {
+                const QJsonObject o = v.toObject();
+                QString p = jstr(o, "path");
+                if (p.isEmpty())
+                    p = jstr(o, "file_path");
+                if (!p.isEmpty() && !p.endsWith(QLatin1Char('/')) && !paths.contains(p)
+                    && jstr(o, "type") != QLatin1String("directory") && !o.value(QStringLiteral("is_dir")).toBool())
+                    paths << p;
+                for (auto it = o.constBegin(); it != o.constEnd(); ++it)
+                    walk(it.value());
+            } else if (v.isString()) {
+                collectFiles(v, paths);
+            }
+        };
+        const QJsonDocument doc = QJsonDocument::fromJson(res.body);
+        walk(doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()));
+        QVariantList files;
+        for (const QString &p : paths)
+            files << Util::fileRow(p.mid(p.lastIndexOf(QLatin1Char('/')) + 1), QStringLiteral("wiggle:") + p);
+        m_chatFiles = files;
+        if (!sending())
+            setMessages(withChatFiles(m_current));
+    });
+}
+
+// rows plus the chat's files not already in them (by file name, so a file
+// found in a message is not shown twice).
+QVariantList ChatClient::withChatFiles(const QVariantList &rows) const
+{
+    QStringList names;
+    for (const QVariant &v : rows) {
+        const QVariantMap r = v.toMap();
+        if (r.value(QStringLiteral("kind")).toString() == QLatin1String("file"))
+            names << r.value(QStringLiteral("title")).toString();
+    }
+    QVariantList out = rows;
+    for (const QVariant &v : m_chatFiles)
+        if (!names.contains(v.toMap().value(QStringLiteral("title")).toString()))
+            out << v;
+    return out;
+}
+
+QString ChatClient::saveChatData()
+{
+    if (m_id.isEmpty() || m_raw.isEmpty())
+        return tr("Open a chat first");
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + QStringLiteral("/Claude");
+    QDir().mkpath(dir);
+    const QString chat = dir + QStringLiteral("/chat-") + m_id + QStringLiteral(".json");
+    const QString files = dir + QStringLiteral("/chat-") + m_id + QStringLiteral("-files.txt");
+    QFile a(chat);
+    QFile b(files);
+    if (!a.open(QIODevice::WriteOnly) || a.write(m_raw) != m_raw.size()
+        || !b.open(QIODevice::WriteOnly) || b.write(m_filesRaw) != m_filesRaw.size())
+        return tr("Cannot save %1").arg(dir);
+    return tr("Saved: %1").arg(chat + QStringLiteral(", ") + files);
 }
 
 QVariantList ChatClient::attachments() const

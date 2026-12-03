@@ -62,97 +62,112 @@
 <context>
     <name>ChatClient</name>
     <message>
-        <location filename="../src/chatclient.cpp" line="207"/>
+        <location filename="../src/chatclient.cpp" line="208"/>
         <source>Error: %1</source>
         <translation>Fehler: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="210"/>
+        <location filename="../src/chatclient.cpp" line="211"/>
         <source>Result</source>
         <translation>Ergebnis</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="215"/>
+        <location filename="../src/chatclient.cpp" line="216"/>
         <source>Thought process</source>
         <translation>Denkprozess</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="230"/>
+        <location filename="../src/chatclient.cpp" line="231"/>
         <source>Pasted text.txt</source>
         <translation>Eingefügter Text.txt</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="313"/>
+        <location filename="../src/chatclient.cpp" line="314"/>
         <source>Searching the web...</source>
         <translation>Sucht im Web...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="315"/>
+        <location filename="../src/chatclient.cpp" line="316"/>
         <source>Reading a web page...</source>
         <translation>Liest eine Webseite...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="317"/>
+        <location filename="../src/chatclient.cpp" line="318"/>
         <source>Writing a document...</source>
         <translation>Schreibt ein Dokument...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="319"/>
+        <location filename="../src/chatclient.cpp" line="320"/>
         <source>Searching...</source>
         <translation>Sucht...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="320"/>
+        <location filename="../src/chatclient.cpp" line="321"/>
         <source>Using %1...</source>
         <translation>Verwendet %1...</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="653"/>
+        <location filename="../src/chatclient.cpp" line="690"/>
+        <source>Open a chat first</source>
+        <translation>Erst einen Chat öffnen</translation>
+    </message>
+    <message>
+        <location filename="../src/chatclient.cpp" line="699"/>
+        <source>Cannot save %1</source>
+        <translation>%1 kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <location filename="../src/chatclient.cpp" line="700"/>
+        <source>Saved: %1</source>
+        <translation>Gespeichert: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/chatclient.cpp" line="739"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="675"/>
+        <location filename="../src/chatclient.cpp" line="761"/>
         <source>%1 is too large (max. 2 MB for text)</source>
         <translation>%1 ist zu groß (max. 2 MB für Text)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="680"/>
+        <location filename="../src/chatclient.cpp" line="766"/>
         <source>Cannot read %1</source>
         <translation>%1 kann nicht gelesen werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="691"/>
+        <location filename="../src/chatclient.cpp" line="777"/>
         <source>%1: only text files, images and PDFs can be attached</source>
         <translation>%1: nur Textdateien, Bilder und PDFs können angehängt werden</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="695"/>
+        <location filename="../src/chatclient.cpp" line="781"/>
         <source>%1 is too large (max. 30 MB)</source>
         <translation>%1 ist zu groß (max. 30 MB)</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="734"/>
+        <location filename="../src/chatclient.cpp" line="820"/>
         <source>upload failed: %1</source>
         <translation>Hochladen fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="734"/>
+        <location filename="../src/chatclient.cpp" line="820"/>
         <source>no file id</source>
         <translation>keine Datei-ID</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="768"/>
+        <location filename="../src/chatclient.cpp" line="854"/>
         <source>Attached: %1</source>
         <translation>Angehängt: %1</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="800"/>
+        <location filename="../src/chatclient.cpp" line="886"/>
         <source>Files</source>
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../src/chatclient.cpp" line="920"/>
+        <location filename="../src/chatclient.cpp" line="1006"/>
         <source>Thinking...</source>
         <translation>Denkt nach...</translation>
     </message>
@@ -160,57 +175,62 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="21"/>
+        <location filename="../qml/pages/ChatPage.qml" line="22"/>
         <source>Loading chat...</source>
         <translation>Chat wird geladen...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="38"/>
+        <location filename="../qml/pages/ChatPage.qml" line="39"/>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="38"/>
+        <location filename="../qml/pages/ChatPage.qml" line="39"/>
         <source>New chat</source>
         <translation>Neuer Chat</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="44"/>
+        <location filename="../qml/pages/ChatPage.qml" line="45"/>
         <source>Attach file</source>
         <translation>Datei anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="49"/>
+        <location filename="../qml/pages/ChatPage.qml" line="50"/>
         <source>Open in browser</source>
         <translation>Im Browser öffnen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="54"/>
+        <location filename="../qml/pages/ChatPage.qml" line="55"/>
+        <source>Save chat data</source>
+        <translation>Chatdaten speichern</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/ChatPage.qml" line="60"/>
         <source>Reload</source>
         <translation>Neu laden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="90"/>
+        <location filename="../qml/pages/ChatPage.qml" line="96"/>
         <source>Claude is thinking...</source>
         <translation>Claude denkt nach...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="91"/>
+        <location filename="../qml/pages/ChatPage.qml" line="97"/>
         <source>Claude is writing...</source>
         <translation>Claude schreibt...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="107"/>
+        <location filename="../qml/pages/ChatPage.qml" line="122"/>
         <source>Ask Claude anything</source>
         <translation>Frag Claude, was du willst</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="108"/>
+        <location filename="../qml/pages/ChatPage.qml" line="123"/>
         <source>Attach text files, images or PDFs with +</source>
         <translation>Textdateien, Bilder oder PDFs mit + anhängen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/ChatPage.qml" line="123"/>
+        <location filename="../qml/pages/ChatPage.qml" line="138"/>
         <source>Message Claude</source>
         <translation>Nachricht an Claude</translation>
     </message>
