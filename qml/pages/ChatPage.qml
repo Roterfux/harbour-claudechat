@@ -8,28 +8,8 @@ Page {
     id: page
     allowedOrientations: Orientation.All
 
-    // Streamed text and thinking are redrawn at most ~6 times a second.
-    property string shownStream: ""
-    property string shownThinking: ""
-    Timer {
-        id: streamTimer
-        interval: 150
-        onTriggered: {
-            page.shownStream = chats.streamText
-            // Live thinking: the newest part, like the Claude app.
-            var t = chats.streamThinking
-            page.shownThinking = t.length > 200 ? "\u2026" + t.substring(t.length - 200) : t
-        }
-    }
     Connections {
         target: chats
-        onStreamChanged: {
-            if (chats.streamText === "" && chats.streamThinking === "") {
-                streamTimer.stop(); page.shownStream = ""; page.shownThinking = ""
-            } else if (!streamTimer.running) {
-                streamTimer.start()
-            }
-        }
         onSendingChanged: list.toEnd()
         onConversationChanged: list.toEnd()
     }
@@ -91,46 +71,18 @@ Page {
 
         footer: Column {
             width: list.width
-            // Claude's thinking while it streams in, collapsed (tap: the newest
-            // part). Done: "Thought process" row.
-            BackgroundItem {
-                id: liveThinking
-                property bool open: false
-                visible: chats.sending && page.shownThinking !== ""
-                width: parent.width
-                height: visible ? thinkCol.height + Theme.paddingSmall : 0
-                onClicked: open = !open
-                Connections {
-                    target: chats
-                    onSendingChanged: liveThinking.open = false
+            // The answer while it streams in, shown like a finished one:
+            // text, thinking (collapsed), tool calls, results, file buttons.
+            Repeater {
+                model: chats.streamRows
+                delegate: MessageRow {
+                    width: list.width
+                    kind: model.kind
+                    text: model.text
+                    title: model.title
+                    detail: model.detail
+                    links: model.links
                 }
-                Column {
-                    id: thinkCol
-                    x: 2 * Theme.horizontalPageMargin
-                    width: parent.width - 3 * Theme.horizontalPageMargin
-                    Label {
-                        width: parent.width
-                        text: "\u2026 " + qsTr("Thought process") + (liveThinking.open ? "  \u25b4" : "  \u25be")
-                        font.italic: true
-                        font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
-                        color: Theme.secondaryHighlightColor
-                    }
-                    Label {
-                        visible: liveThinking.open
-                        width: parent.width
-                        text: page.shownThinking
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        font.italic: true
-                        font.pixelSize: Math.round(Theme.fontSizeExtraSmall * settings.textScale)
-                        color: Theme.secondaryColor
-                    }
-                }
-            }
-            MessageBubble {
-                visible: chats.sending && page.shownStream !== ""
-                fromUser: false
-                text: page.shownStream
             }
             WorkingIndicator {
                 running: chats.sending

@@ -3,11 +3,15 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QVariantList>
 
 class Account;
 class ListModel;
 class QNetworkReply;
+class QTimer;
 class Settings;
 
 /*
@@ -22,6 +26,9 @@ class ChatClient : public QObject
     Q_OBJECT
     Q_PROPERTY(QObject *conversations READ conversations CONSTANT)
     Q_PROPERTY(QObject *messages READ messages CONSTANT)
+    // The answer while it streams in, as message rows (text, thinking, tool
+    // calls, results, files), like the finished message.
+    Q_PROPERTY(QObject *streamRows READ streamRows CONSTANT)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(QString conversationId READ conversationId NOTIFY conversationChanged)
     Q_PROPERTY(QString title READ title NOTIFY conversationChanged)
@@ -40,6 +47,7 @@ public:
 
     QObject *conversations() const;
     QObject *messages() const;
+    QObject *streamRows() const;
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
     QString conversationId() const { return m_id; }
@@ -88,6 +96,9 @@ private:
     void readStream();
     void handleEvent(const QByteArray &line);
     void generateTitle(const QString &prompt);
+    void trackBlock(const QJsonObject &ev);
+    QVariantList liveRows() const;
+    void updateLive();
     void reset();
 
     Account *m_account;
@@ -113,6 +124,10 @@ private:
     QString m_streamText;
     QString m_streamStatus;
     QString m_streamThinking;   // Claude's thinking while it streams in
+    QJsonArray m_live;           // content blocks of the streaming answer
+    QHash<int, QString> m_liveJson;   // tool input JSON as it streams in, by block index
+    ListModel *m_streamRows;
+    QTimer *m_liveTimer;
     QString m_firstPrompt;       // new chat: for the title
     QString m_error;
     QList<QVariantMap> m_pending;
