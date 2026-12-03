@@ -39,6 +39,9 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
   - links to files (.pdf, .zip, .png, .mp3, .apk, ...) in answers, tool results
     and Code sessions,
   - files written in Code sessions (`Write` tool).
+- Code sessions look like the desktop app: tool calls as `Bash(git status)`,
+  Claude's plan as text ("Plan"), the to-do list as checklist (☑ done,
+  ◐ in progress, ☐ open).
 - Code sessions: list with status, open (new events every 4 s), send a message, attach a text file, start a new session (reuses the
   environment of an earlier session with the same repository).
 - Dots for new answers / finished sessions since you last looked.

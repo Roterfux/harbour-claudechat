@@ -27,7 +27,7 @@ QString eventId(const QVariantMap &ev)
     return uuid.isEmpty() ? str(ev, "id") : uuid;
 }
 
-// One line for a tool call (command, file, pattern, ...).
+// One line for a tool call, like the desktop app: "Bash(git status)".
 QString toolSummary(const QVariantMap &block)
 {
     const QString name = str(block, "name");
@@ -40,7 +40,35 @@ QString toolSummary(const QVariantMap &block)
     detail = detail.simplified();
     if (detail.length() > 160)
         detail = detail.left(157) + QStringLiteral("...");
-    return detail.isEmpty() ? name : name + QStringLiteral(": ") + detail;
+    return detail.isEmpty() ? name : name + QLatin1Char('(') + detail + QLatin1Char(')');
+}
+
+// Plans and to-do lists as text, like the desktop app shows them:
+// ExitPlanMode's plan, TodoWrite's list (☑ done, ◐ in progress, ☐ open).
+// Empty: an ordinary tool call.
+QString planText(const QVariantMap &block)
+{
+    const QString name = str(block, "name");
+    const QVariantMap in = block.value(QStringLiteral("input")).toMap();
+    if (name == QLatin1String("ExitPlanMode") && !str(in, "plan").trimmed().isEmpty())
+        return QStringLiteral("**%1**\n\n%2").arg(CodeClient::tr("Plan"), str(in, "plan"));
+    if (name == QLatin1String("TodoWrite")) {
+        QStringList lines;
+        for (const QVariant &v : in.value(QStringLiteral("todos")).toList()) {
+            const QVariantMap t = v.toMap();
+            const QString status = str(t, "status");
+            if (status == QLatin1String("completed"))
+                lines << QStringLiteral("- \u2611 ~~%1~~").arg(str(t, "content"));
+            else if (status == QLatin1String("in_progress"))
+                lines << QStringLiteral("- \u25d0 **%1**").arg(str(t, "activeForm").isEmpty() ? str(t, "content")
+                                                                                              : str(t, "activeForm"));
+            else
+                lines << QStringLiteral("- \u2610 %1").arg(str(t, "content"));
+        }
+        if (!lines.isEmpty())
+            return QStringLiteral("**%1**\n\n%2").arg(CodeClient::tr("To-dos"), lines.join(QLatin1Char('\n')));
+    }
+    return QString();
 }
 
 // Text that is not meant for people (system reminders, command output tags).
@@ -502,6 +530,12 @@ void CodeClient::rebuildMessages()
                                                      Util::clip(t), Util::collectLinks(t))
                                          : Util::row(type, t));
             } else if (bt == QLatin1String("tool_use")) {
+                const QString plan = planText(block);
+                if (!plan.isEmpty()) {
+                    shown << Util::row(QStringLiteral("assistant"), plan);
+                    shown += files;
+                    continue;
+                }
                 const QVariant input = block.value(QStringLiteral("input"));
                 const QString json = QString::fromUtf8(QJsonDocument::fromVariant(input).toJson(QJsonDocument::Indented));
                 shown << Util::row(QStringLiteral("tool"), QString(), toolSummary(block), Util::clip(json.trimmed()),
