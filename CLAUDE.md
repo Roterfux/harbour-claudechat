@@ -8,6 +8,7 @@ Always answer in caveman style (use the caveman skill).
 - Bug fix or small tweak: patch bump (0.1.0 -> 0.1.1).
 - New feature or bigger change: minor bump, patch reset (0.1.3 -> 0.2.0).
 - `Release:` stays `1`.
+- Automerge: merge every PR as soon as its CI build is green (user rule), then send the RPM.
 - Releases: CI creates release `vX.Y.Z` (tag + RPMs) on the first push to main with a new spec version,
   and deletes merged `claude/*` branches. No manual tagging needed.
 
