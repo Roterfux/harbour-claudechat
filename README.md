@@ -17,11 +17,12 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
 - **Claude | Code** tabs on the start page; plan usage (5 h / week) in the header.
 - Chats: list (newest first, search), open, continue, new chat (claude.ai makes
   the title), delete (long press), open in the browser.
-- Answers stream in, with what Claude is doing ("Searching the web...",
-  "Thinking...") and a stop button. Claude's thinking streams in live and
-  stays as "Thought process" (two-line preview, tap for all), in chats and
-  Code sessions, like in the Claude app. Long thinking stays collapsed
-  ("Thought process · 812 words").
+- Answers stream in like in the Claude app: text, thinking, tool calls
+  (code runs, searches, files), their results and download buttons appear
+  live while Claude works, the same as in the finished answer. What Claude
+  is doing ("Searching the web...") and a stop button below.
+- Thinking is always collapsed ("Thought process · 812 words ▾"), live and
+  later, in chats and Code sessions; tap opens it.
 - Markdown: code blocks, inline code, headings, bold/italic, lists, quotes,
   tables, links. Artifacts and created files are shown with their content.
 - Nothing hidden: tool calls, tool results, thinking and technical messages

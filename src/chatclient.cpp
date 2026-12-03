@@ -21,6 +21,7 @@
 #include <QUrlQuery>
 #include <QTimeZone>
 #include <QTimer>
+#include <QTimer>
 
 namespace {
 
@@ -329,6 +330,13 @@ ChatClient::ChatClient(Account *account, Settings *settings, QObject *parent)
     m_messages = new ListModel({ QStringLiteral("uuid"), QStringLiteral("kind"), QStringLiteral("fromUser"),
                                  QStringLiteral("text"), QStringLiteral("title"), QStringLiteral("detail"),
                                  QStringLiteral("links") }, QString(), this);
+    m_streamRows = new ListModel({ QStringLiteral("uuid"), QStringLiteral("kind"), QStringLiteral("fromUser"),
+                                 QStringLiteral("text"), QStringLiteral("title"), QStringLiteral("detail"),
+                                 QStringLiteral("links") }, QString(), this);
+    m_liveTimer = new QTimer(this);
+    m_liveTimer->setSingleShot(true);
+    m_liveTimer->setInterval(150);   // redrawn at most ~6 times a second
+    connect(m_liveTimer, &QTimer::timeout, this, &ChatClient::updateLive);
 
     connect(m_settings, &Settings::seenChanged, this, &ChatClient::rebuildList);
     connect(m_account, &Account::loggedInChanged, this, [this]() {
@@ -340,6 +348,25 @@ ChatClient::ChatClient(Account *account, Settings *settings, QObject *parent)
 
 QObject *ChatClient::conversations() const { return m_list; }
 QObject *ChatClient::messages() const { return m_messages; }
+
+QObject *ChatClient::streamRows() const
+{
+    return m_streamRows;
+}
+
+QVariantList ChatClient::liveRows() const
+{
+    QJsonObject m;
+    m[QStringLiteral("sender")] = QStringLiteral("assistant");
+    m[QStringLiteral("content")] = m_live;
+    QHash<QString, Artifact> artifacts;
+    return messageRows(m, artifacts);
+}
+
+void ChatClient::updateLive()
+{
+    m_streamRows->setItems(liveRows());
+}
 
 QString ChatClient::orgPath() const
 {
@@ -795,6 +822,9 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
     m_streamText.clear();
     m_streamStatus.clear();
     m_streamThinking.clear();
+    m_live = QJsonArray();
+    m_liveJson.clear();
+    m_streamRows->setItems(QVariantList());
     emit streamChanged();
     QNetworkReply *r = m_account->postRequest(req, QJsonDocument(body).toJson(QJsonDocument::Compact), false);
     m_stream = r;
@@ -822,13 +852,18 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
             setError(res.error);
 
         const QString answer = m_streamText;
+        const QVariantList rows = liveRows();
         m_streamText.clear();
         m_streamStatus.clear();
         m_streamThinking.clear();
+        m_live = QJsonArray();
+        m_liveJson.clear();
+        m_liveTimer->stop();
+        m_streamRows->setItems(QVariantList());
+        if (!rows.isEmpty()) {
+            setMessages(m_current + rows);
+        }
         if (!answer.isEmpty()) {
-            QVariantList list = m_current;
-            list << message(false, answer);
-            setMessages(list);
             if (!aborted)
                 emit answerFinished(id, m_title, answer);
             m_account->refreshUsage();
@@ -840,7 +875,7 @@ void ChatClient::startCompletion(const QString &prompt, const QVariantList &atta
             generateTitle(m_firstPrompt);
         m_firstPrompt.clear();
         // Reload for the real message ids (the parent of the next message).
-        m_expect = answer.isEmpty() ? 0 : m_current.size();
+        m_expect = rows.isEmpty() ? 0 : m_current.size();
         m_retries = 0;
         load();
         refresh();
@@ -872,6 +907,7 @@ void ChatClient::handleEvent(const QByteArray &rawLine)
         return;
 
     const QString type = jstr(ev, "type");
+    trackBlock(ev);
     QString add;
     QString thinking;
     QString status = m_streamStatus;
@@ -910,6 +946,59 @@ void ChatClient::handleEvent(const QByteArray &rawLine)
         m_streamStatus = status;
         emit streamChanged();
     }
+}
+
+// The streaming answer as content blocks, the same as in the finished
+// message, so it is shown the same way (see liveRows).
+void ChatClient::trackBlock(const QJsonObject &ev)
+{
+    const QString type = jstr(ev, "type");
+    const int index = ev.value(QStringLiteral("index")).toInt(-1);
+    auto find = [this, index]() -> int {
+        for (int i = m_live.size() - 1; i >= 0; --i)
+            if (m_live.at(i).toObject().value(QStringLiteral("_index")).toInt(-2) == index)
+                return i;
+        return m_live.isEmpty() || index >= 0 ? -1 : m_live.size() - 1;
+    };
+    if (type == QLatin1String("content_block_start")) {
+        QJsonObject block = ev.value(QStringLiteral("content_block")).toObject();
+        block[QStringLiteral("_index")] = index;
+        m_live.append(block);
+    } else if (type == QLatin1String("content_block_delta")) {
+        const int i = find();
+        if (i < 0)
+            return;
+        QJsonObject block = m_live.at(i).toObject();
+        const QJsonObject delta = ev.value(QStringLiteral("delta")).toObject();
+        const QString dt = jstr(delta, "type");
+        if (dt == QLatin1String("text_delta")) {
+            block[QStringLiteral("text")] = jstr(block, "text") + jstr(delta, "text");
+        } else if (dt == QLatin1String("thinking_delta")) {
+            block[QStringLiteral("thinking")] = jstr(block, "thinking") + jstr(delta, "thinking");
+        } else if (dt == QLatin1String("input_json_delta")) {
+            QString &json = m_liveJson[index];
+            json += jstr(delta, "partial_json");
+            const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+            if (doc.isObject())
+                block[QStringLiteral("input")] = doc.object();
+        } else {
+            return;
+        }
+        m_live[i] = block;
+    } else if (type == QLatin1String("content_block_stop")) {
+        const int i = find();
+        if (i < 0 || !m_liveJson.contains(index))
+            return;
+        QJsonObject block = m_live.at(i).toObject();
+        const QJsonDocument doc = QJsonDocument::fromJson(m_liveJson.value(index).toUtf8());
+        if (doc.isObject())
+            block[QStringLiteral("input")] = doc.object();
+        m_live[i] = block;
+    } else {
+        return;
+    }
+    if (!m_liveTimer->isActive())
+        m_liveTimer->start();
 }
 
 // claude.ai generates the title of a new chat (best effort).
