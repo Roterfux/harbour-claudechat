@@ -223,42 +223,52 @@
 <context>
     <name>CodeClient</name>
     <message>
-        <location filename="../src/codeclient.cpp" line="525"/>
+        <location filename="../src/codeclient.cpp" line="54"/>
+        <source>Plan</source>
+        <translation>Plan</translation>
+    </message>
+    <message>
+        <location filename="../src/codeclient.cpp" line="69"/>
+        <source>To-dos</source>
+        <translation>Aufgaben</translation>
+    </message>
+    <message>
+        <location filename="../src/codeclient.cpp" line="559"/>
         <source>Error: %1</source>
         <translation>Fehler: %1</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="526"/>
+        <location filename="../src/codeclient.cpp" line="560"/>
         <source>Result (empty)</source>
         <translation>Ergebnis (leer)</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="531"/>
+        <location filename="../src/codeclient.cpp" line="565"/>
         <source>Thought process</source>
         <translation>Denkprozess</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="603"/>
+        <location filename="../src/codeclient.cpp" line="637"/>
         <source>No session with this repository to copy the setup from</source>
         <translation>Keine Sitzung mit diesem Repository, deren Einrichtung übernommen werden kann</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="634"/>
+        <location filename="../src/codeclient.cpp" line="668"/>
         <source>Session created, but no id in the answer</source>
         <translation>Sitzung erstellt, aber keine ID in der Antwort</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="650"/>
+        <location filename="../src/codeclient.cpp" line="684"/>
         <source>Cannot read %1</source>
         <translation>%1 kann nicht gelesen werden</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="654"/>
+        <location filename="../src/codeclient.cpp" line="688"/>
         <source>%1 is too large (max. 512 KB in a Code session)</source>
         <translation>%1 ist zu groß (max. 512 KB in einer Code-Sitzung)</translation>
     </message>
     <message>
-        <location filename="../src/codeclient.cpp" line="659"/>
+        <location filename="../src/codeclient.cpp" line="693"/>
         <source>%1: only text files can be attached in Code sessions</source>
         <translation>%1: in Code-Sitzungen können nur Textdateien angehängt werden</translation>
     </message>
