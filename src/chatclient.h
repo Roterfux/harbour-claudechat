@@ -73,6 +73,10 @@ public:
     Q_INVOKABLE void removeAttachment(int index);
     Q_INVOKABLE void markSeen(const QString &uuid);
     Q_INVOKABLE QString titleOf(const QString &uuid) const;
+    // Writes what claude.ai sent for the open chat (and its file list) to
+    // ~/Downloads/Claude, to find out why something is not shown.
+    // Returns the saved paths or an error.
+    Q_INVOKABLE QString saveChatData();
 
 signals:
     void filterChanged();
@@ -91,6 +95,8 @@ private:
     void setMessages(const QVariantList &messages);
     void rebuildList();
     void load();
+    void loadFiles(const QString &id);
+    QVariantList withChatFiles(const QVariantList &rows) const;
     void prefetch();
     void startCompletion(const QString &prompt, const QVariantList &attachments, const QVariantList &files);
     void readStream();
@@ -113,6 +119,9 @@ private:
     QString m_leaf;              // parent for the next message
     QVariantList m_current;      // messages on screen
     QVariantList m_saved;        // saved copy, shown if loading fails
+    QVariantList m_chatFiles;    // file rows from the chat's file list
+    QByteArray m_raw;            // last answer of claude.ai for the chat
+    QByteArray m_filesRaw;       // and for its file list
     bool m_loading = false;
     qreal m_progress = -1;
     int m_expect = 0;            // a reload after an answer must have this many

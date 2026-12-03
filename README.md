@@ -39,7 +39,12 @@ Claude Code sessions. No WebView, no web login, no API key: the app uses the
   - your uploads (pasted text, files, images: `files_v2` asset URLs),
   - links to files (.pdf, .zip, .png, .mp3, .apk, ...) in answers, tool results
     and Code sessions,
-  - files written in Code sessions (`Write` tool).
+  - files written in Code sessions (`Write` tool),
+  - all files of the chat from its file list
+    (`GET …/conversations/{id}/wiggle/list-files`, unverified).
+- Chat menu "Save chat data": writes what claude.ai sent for the chat to
+  `~/Downloads/Claude/chat-<id>.json` (and `-files.txt`), to find out why
+  something is not shown.
 - Code sessions look like the desktop app: tool calls as `Bash(git status)`,
   Claude's plan as text ("Plan"), the to-do list as checklist (☑ done,
   ◐ in progress, ☐ open).

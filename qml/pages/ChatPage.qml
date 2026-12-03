@@ -7,11 +7,12 @@ import "../components"
 Page {
     id: page
     allowedOrientations: Orientation.All
+    property string notice: ""     // result of "Save chat data"
 
     Connections {
         target: chats
         onSendingChanged: list.toEnd()
-        onConversationChanged: list.toEnd()
+        onConversationChanged: { page.notice = ""; list.toEnd() }
     }
     onStatusChanged: if (status === PageStatus.Active) list.toEnd()
 
@@ -49,6 +50,11 @@ Page {
                 text: qsTr("Open in browser")
                 visible: chats.conversationId !== ""
                 onClicked: Qt.openUrlExternally("https://claude.ai/chat/" + chats.conversationId)
+            }
+            MenuItem {
+                text: qsTr("Save chat data")
+                visible: chats.conversationId !== ""
+                onClicked: page.notice = chats.saveChatData()
             }
             MenuItem {
                 text: qsTr("Reload")
@@ -89,6 +95,15 @@ Page {
                 text: chats.streamStatus !== "" ? chats.streamStatus
                                                 : (chats.streamText === "" ? qsTr("Claude is thinking...")
                                                                            : qsTr("Claude is writing..."))
+            }
+            Label {
+                visible: page.notice !== ""
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.WrapAnywhere
+                color: Theme.secondaryHighlightColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+                text: page.notice
             }
             Label {
                 visible: chats.error !== ""
