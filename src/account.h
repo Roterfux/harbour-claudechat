@@ -58,6 +58,13 @@ public:
     Q_INVOKABLE void logout();
     Q_INVOKABLE void refreshUsage();
 
+    // Login in the app: the claude.ai page runs in a web view, which keeps
+    // its cookies in the app's own Gecko profile (cookies.sqlite). Returns
+    // the sessionKey stored there, or "" (none yet, or the one claude.ai
+    // just rejected). removeWebLogin() deletes those cookies (log out).
+    Q_INVOKABLE QString findWebKey() const;
+    Q_INVOKABLE void removeWebLogin();
+
     // Requests. "tracked" ones count for the busy indicator.
     QNetworkRequest request(const QString &path, Api api = Web, bool json = false) const;
     QNetworkReply *get(const QString &path, Api api = Web, bool tracked = true);
@@ -94,6 +101,7 @@ private:
     QString m_error;
     QVariantList m_usage;
     QString m_usageError;
+    QString m_rejectedKey;       // the key claude.ai said is no longer valid
 };
 
 #endif
