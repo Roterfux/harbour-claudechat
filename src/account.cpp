@@ -4,10 +4,16 @@
 
 #include <algorithm>
 
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QStandardPaths>
 #include <QUrl>
 
 namespace {
@@ -48,6 +54,82 @@ int usageOrder(const QString &key)
 Account::Account(Settings *settings, QObject *parent)
     : QObject(parent), m_settings(settings)
 {
+    connect(this, &Account::sessionInvalid, this, [this]() { m_rejectedKey = m_settings->sessionKey(); });
+}
+
+namespace {
+
+// cookies.sqlite files of the web view's profile(s) in the app's own data
+// and config dirs (where the Sailfish web view keeps its ".mozilla").
+QStringList cookieFiles()
+{
+    QStringList roots;
+    roots << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+          << QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+          << QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QStringList files;
+    for (const QString &root : roots) {
+        QDirIterator it(root, QStringList() << QStringLiteral("cookies.sqlite"), QDir::Files | QDir::Hidden,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            if (!files.contains(f))
+                files << f;
+        }
+    }
+    return files;
+}
+
+}
+
+QString Account::findWebKey() const
+{
+    // The web view keeps the database open: read a copy (with its write-ahead
+    // log, which holds the newest cookies).
+    const QString tmp = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/cookiecopy");
+    QString key;
+    for (const QString &file : cookieFiles()) {
+        QDir(tmp).removeRecursively();
+        QDir().mkpath(tmp);
+        const QString copy = tmp + QStringLiteral("/cookies.sqlite");
+        if (!QFile::copy(file, copy))
+            continue;
+        QFile::copy(file + QStringLiteral("-wal"), copy + QStringLiteral("-wal"));
+        QFile::copy(file + QStringLiteral("-shm"), copy + QStringLiteral("-shm"));
+        const QString name = QStringLiteral("webcookies");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            db.setDatabaseName(copy);
+            if (db.open()) {
+                QSqlQuery q(db);
+                q.prepare(QStringLiteral("SELECT value FROM moz_cookies WHERE name = 'sessionKey' "
+                                         "AND (host = 'claude.ai' OR host = '.claude.ai') "
+                                         "ORDER BY lastAccessed DESC"));
+                if (q.exec()) {
+                    while (q.next() && key.isEmpty()) {
+                        const QString v = q.value(0).toString().trimmed();
+                        if (v.length() > 20 && v != m_rejectedKey)
+                            key = v;
+                    }
+                }
+                db.close();
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+        if (!key.isEmpty())
+            break;
+    }
+    QDir(tmp).removeRecursively();
+    return key;
+}
+
+void Account::removeWebLogin()
+{
+    for (const QString &file : cookieFiles()) {
+        QFile::remove(file);
+        QFile::remove(file + QStringLiteral("-wal"));
+        QFile::remove(file + QStringLiteral("-shm"));
+    }
 }
 
 bool Account::hasKey() const
@@ -78,6 +160,7 @@ void Account::setSessionKey(const QString &key)
 
 void Account::logout()
 {
+    removeWebLogin();
     m_settings->forgetAccount();
     Util::clearCache();
     m_org.clear();

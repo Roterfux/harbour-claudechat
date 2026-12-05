@@ -1,16 +1,24 @@
 # harbour-claudechat
 
 Unofficial native Sailfish OS client (Silica/QML + C++) for claude.ai chats and
-Claude Code sessions. No WebView, no web login, no API key: the app uses the
-`sessionKey` cookie of a claude.ai login, stored once, for every request.
+Claude Code sessions. No API key: the app uses the `sessionKey` cookie of a
+claude.ai login, stored once, for every request. Only the login page is web.
 
 ## Setup
 
-1. Log in to claude.ai in a desktop browser.
-2. Developer tools (F12) > Storage/Application > Cookies > `https://claude.ai`,
-   copy the value of `sessionKey` (starts with `sk-ant-sid`).
-3. First app start: paste it and accept. The app stays logged in until the key
-   expires; then it asks for a new one.
+First app start, either:
+
+- **Log in on claude.ai** (recommended): the real claude.ai login page opens in
+  the app (Sailfish web view). Log in with your email and the code claude.ai
+  sends. The app reads the `sessionKey` from the web view's own cookie store
+  (`cookies.sqlite` in the app's data dir) and continues by itself. Google
+  sign-in may not work inside apps.
+- **Or paste the key**: log in to claude.ai in a desktop browser, developer
+  tools (F12) > Storage/Application > Cookies > `https://claude.ai`, copy the
+  value of `sessionKey` (starts with `sk-ant-sid`) and paste it.
+
+The app stays logged in until the key expires; then it asks again. Log out
+(settings) also removes the web login cookies.
 
 ## Features
 

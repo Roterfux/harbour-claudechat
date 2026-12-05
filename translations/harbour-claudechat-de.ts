@@ -4,57 +4,57 @@
 <context>
     <name>Account</name>
     <message>
-        <location filename="../src/account.cpp" line="22"/>
+        <location filename="../src/account.cpp" line="28"/>
         <source>Current session (5 hours)</source>
         <translation>Aktuelle Sitzung (5 Stunden)</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="24"/>
+        <location filename="../src/account.cpp" line="30"/>
         <source>Weekly, all models</source>
         <translation>Wöchentlich, alle Modelle</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="26"/>
+        <location filename="../src/account.cpp" line="32"/>
         <source>Weekly, Opus</source>
         <translation>Wöchentlich, Opus</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="28"/>
+        <location filename="../src/account.cpp" line="34"/>
         <source>Weekly, Sonnet</source>
         <translation>Wöchentlich, Sonnet</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="30"/>
+        <location filename="../src/account.cpp" line="36"/>
         <source>Weekly, apps</source>
         <translation>Wöchentlich, Apps</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="32"/>
+        <location filename="../src/account.cpp" line="38"/>
         <source>Extra usage</source>
         <translation>Zusätzliche Nutzung</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="157"/>
+        <location filename="../src/account.cpp" line="240"/>
         <source>Cancelled</source>
         <translation>Abgebrochen</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="229"/>
+        <location filename="../src/account.cpp" line="312"/>
         <source>No claude.ai organization found for this key</source>
         <translation>Keine claude.ai-Organisation für diesen Schlüssel gefunden</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="247"/>
+        <location filename="../src/account.cpp" line="330"/>
         <source>5h %1%</source>
         <translation>5h %1%</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="249"/>
+        <location filename="../src/account.cpp" line="332"/>
         <source>week %1%</source>
         <translation>Woche %1%</translation>
     </message>
     <message>
-        <location filename="../src/account.cpp" line="295"/>
+        <location filename="../src/account.cpp" line="378"/>
         <source>No usage data in the answer</source>
         <translation>Keine Nutzungsdaten in der Antwort</translation>
     </message>
@@ -436,22 +436,37 @@
 <context>
     <name>LoginPage</name>
     <message>
-        <location filename="../qml/pages/LoginPage.qml" line="28"/>
+        <location filename="../qml/pages/LoginPage.qml" line="29"/>
         <source>Connect claude.ai</source>
         <translation>claude.ai verbinden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LoginPage.qml" line="29"/>
+        <location filename="../qml/pages/LoginPage.qml" line="30"/>
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LoginPage.qml" line="37"/>
-        <source>The session has expired. Paste a new key.</source>
-        <translation>Die Sitzung ist abgelaufen. Füge einen neuen Schlüssel ein.</translation>
+        <location filename="../qml/pages/LoginPage.qml" line="38"/>
+        <source>The session has expired. Please log in again.</source>
+        <translation>Die Sitzung ist abgelaufen. Bitte neu anmelden.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LoginPage.qml" line="45"/>
+        <location filename="../qml/pages/LoginPage.qml" line="42"/>
+        <source>Log in on claude.ai</source>
+        <translation>Bei claude.ai anmelden</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/LoginPage.qml" line="51"/>
+        <source>Opens the claude.ai login in the app. Use the email login: Google sign-in may not work inside apps.</source>
+        <translation>Öffnet die claude.ai-Anmeldung in der App. Nutze die Anmeldung per E-Mail: Google-Anmeldung funktioniert in Apps oft nicht.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/LoginPage.qml" line="54"/>
+        <source>Or paste the key</source>
+        <translation>Oder Schlüssel einfügen</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/LoginPage.qml" line="61"/>
         <source>1. Log in to claude.ai in a desktop browser.
 2. Open the developer tools (F12): Storage (Firefox) or Application (Chrome) &gt; Cookies &gt; https://claude.ai.
 3. Copy the value of &quot;sessionKey&quot; (starts with sk-ant-sid) and paste it here.
@@ -464,7 +479,7 @@ The app stays logged in until the key expires. Treat the key like a password.</s
 Die App bleibt angemeldet, bis der Schlüssel abläuft. Behandle den Schlüssel wie ein Passwort.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LoginPage.qml" line="54"/>
+        <location filename="../qml/pages/LoginPage.qml" line="70"/>
         <source>sessionKey</source>
         <translation>sessionKey</translation>
     </message>
@@ -781,6 +796,19 @@ Die App bleibt angemeldet, bis der Schlüssel abläuft. Behandle den Schlüssel 
         <location filename="../qml/pages/UsagePage.qml" line="65"/>
         <source>Usage not available: %1</source>
         <translation>Nutzung nicht verfügbar: %1</translation>
+    </message>
+</context>
+<context>
+    <name>WebLoginPage</name>
+    <message>
+        <location filename="../qml/pages/WebLoginPage.qml" line="50"/>
+        <source>Loading claude.ai...</source>
+        <translation>Lädt claude.ai...</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WebLoginPage.qml" line="51"/>
+        <source>Log in with your email. The app continues by itself once you are logged in.</source>
+        <translation>Melde dich mit deiner E-Mail an. Die App macht danach von selbst weiter.</translation>
     </message>
 </context>
 <context>

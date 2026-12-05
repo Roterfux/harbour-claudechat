@@ -1,8 +1,9 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
 
-// One-time setup: paste the claude.ai "sessionKey" cookie. It is stored and
-// used for every request; no login screen afterwards.
+// Login: "Log in on claude.ai" (the real login page in the app, see
+// WebLoginPage) or paste the claude.ai "sessionKey" cookie. The key is
+// stored and used for every request.
 Dialog {
     id: dialog
     objectName: "loginPage"
@@ -34,8 +35,23 @@ Dialog {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.Wrap
                 color: Theme.highlightColor
-                text: account.error !== "" ? account.error : qsTr("The session has expired. Paste a new key.")
+                text: account.error !== "" ? account.error : qsTr("The session has expired. Please log in again.")
             }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Log in on claude.ai")
+                onClicked: pageStack.push(Qt.resolvedUrl("WebLoginPage.qml"))
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Opens the claude.ai login in the app. Use the email login: Google sign-in "
+                         + "may not work inside apps.")
+            }
+            SectionHeader { text: qsTr("Or paste the key") }
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
