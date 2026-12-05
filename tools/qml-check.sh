@@ -29,6 +29,15 @@ Page {
 }
 EOF
 
+# Web view (login page): may be missing in the target.
+mkdir -p "$W/stub/Sailfish/WebView"
+printf 'module Sailfish.WebView\nWebView 1.0 WebView.qml\nWebViewPage 1.0 WebViewPage.qml\n' \
+    > "$W/stub/Sailfish/WebView/qmldir"
+printf 'import QtQuick 2.0\nItem { property url url; property bool loading; property string title }\n' \
+    > "$W/stub/Sailfish/WebView/WebView.qml"
+printf 'import QtQuick 2.0\nimport Sailfish.Silica 1.0\nPage {}\n' \
+    > "$W/stub/Sailfish/WebView/WebViewPage.qml"
+
 FILES=$(cd "$W" && find qml -name '*.qml' | sort | sed 's/.*/"&",/' | tr -d '\n')
 cat > "$W/check.qml" <<EOF
 import QtQuick 2.6
