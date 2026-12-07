@@ -17,6 +17,9 @@ class Settings : public QObject
     Q_PROPERTY(qreal textScale READ textScale WRITE setTextScale NOTIFY textScaleChanged)
     Q_PROPERTY(bool notifyChats READ notifyChats WRITE setNotifyChats NOTIFY notifyChanged)
     Q_PROPERTY(bool notifyCode READ notifyCode WRITE setNotifyCode NOTIFY notifyChanged)
+    // Thinking, tool calls, tool results, technical notes in message lists
+    // (off: only text, files, plans and to-dos).
+    Q_PROPERTY(bool showDetails READ showDetails WRITE setShowDetails NOTIFY showDetailsChanged)
     Q_PROPERTY(int startTab READ startTab WRITE setStartTab NOTIFY startTabChanged)
 
 public:
@@ -31,6 +34,8 @@ public:
     void setNotifyChats(bool on);
     bool notifyCode() const { return m_notifyCode; }
     void setNotifyCode(bool on);
+    bool showDetails() const { return m_showDetails; }
+    void setShowDetails(bool on);
     int startTab() const { return m_startTab; }
     void setStartTab(int tab);
 
@@ -46,6 +51,7 @@ public:
 signals:
     void textScaleChanged();
     void notifyChanged();
+    void showDetailsChanged();
     void startTabChanged();
     void seenChanged();
 
@@ -57,6 +63,7 @@ private:
     qreal m_textScale = 0.85;
     bool m_notifyChats = true;
     bool m_notifyCode = true;
+    bool m_showDetails = false;
     int m_startTab = 0;
     QHash<QString, QString> m_seen;
 };
