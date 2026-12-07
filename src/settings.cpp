@@ -22,6 +22,7 @@ Settings::Settings(QObject *parent)
     m_textScale = qBound<qreal>(0.6, s.value(QStringLiteral("textScale"), 0.85).toReal(), 1.4);
     m_notifyChats = s.value(QStringLiteral("notifyChats"), true).toBool();
     m_notifyCode = s.value(QStringLiteral("notifyCode"), true).toBool();
+    m_showDetails = s.value(QStringLiteral("showDetails"), false).toBool();
     m_startTab = s.value(QStringLiteral("startTab"), 0).toInt();
     s.beginGroup(QStringLiteral("seen"));
     for (const QString &k : s.childKeys())
@@ -67,6 +68,15 @@ void Settings::setNotifyChats(bool on)
     m_notifyChats = on;
     save(QStringLiteral("notifyChats"), on);
     emit notifyChanged();
+}
+
+void Settings::setShowDetails(bool on)
+{
+    if (on == m_showDetails)
+        return;
+    m_showDetails = on;
+    save(QStringLiteral("showDetails"), on);
+    emit showDetailsChanged();
 }
 
 void Settings::setNotifyCode(bool on)

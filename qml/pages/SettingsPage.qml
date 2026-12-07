@@ -63,6 +63,16 @@ Page {
                 onClicked: settings.notifyCode = checked
             }
 
+            SectionHeader { text: qsTr("Messages") }
+
+            TextSwitch {
+                text: qsTr("Show details")
+                description: qsTr("Thinking, tool calls, their results and technical notes as small rows. "
+                                 + "Off: only text, files, plans and to-dos.")
+                checked: settings.showDetails
+                onClicked: settings.showDetails = checked
+            }
+
             SectionHeader { text: qsTr("Account") }
 
             DetailItem {

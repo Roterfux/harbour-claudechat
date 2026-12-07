@@ -608,51 +608,66 @@ Die App bleibt angemeldet, bis der Schlüssel abläuft. Behandle den Schlüssel 
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="66"/>
+        <source>Messages</source>
+        <translation>Nachrichten</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="69"/>
+        <source>Show details</source>
+        <translation>Details anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="70"/>
+        <source>Thinking, tool calls, their results and technical notes as small rows. Off: only text, files, plans and to-dos.</source>
+        <translation>Denkprozess, Werkzeugaufrufe, ihre Ergebnisse und technische Hinweise als kleine Zeilen. Aus: nur Text, Dateien, Pläne und Aufgaben.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="76"/>
         <source>Account</source>
         <translation>Konto</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="69"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="79"/>
         <source>Organization</source>
         <translation>Organisation</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="70"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="80"/>
         <source>not connected</source>
         <translation>nicht verbunden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="74"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="84"/>
         <source>Log out</source>
         <translation>Abmelden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="75"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="85"/>
         <source>Logging out</source>
         <translation>Abmelden</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="87"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="97"/>
         <source>Removes the stored session key and the chats saved on this phone.</source>
         <translation>Entfernt den gespeicherten Sitzungsschlüssel und die auf diesem Telefon gespeicherten Chats.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="90"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="100"/>
         <source>About</source>
         <translation>Über</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="93"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="103"/>
         <source>Version</source>
         <translation>Version</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="102"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="112"/>
         <source>Unofficial client for claude.ai. Uses the private web API, which can change at any time.</source>
         <translation>Inoffizieller Client für claude.ai. Nutzt die private Web-API, die sich jederzeit ändern kann.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="106"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="116"/>
         <source>Source code</source>
         <translation>Quellcode</translation>
     </message>

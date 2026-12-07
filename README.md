@@ -29,12 +29,13 @@ The app stays logged in until the key expires; then it asks again. Log out
   (code runs, searches, files), their results and download buttons appear
   live while Claude works, the same as in the finished answer. What Claude
   is doing ("Searching the web...") and a stop button below.
-- Thinking is always collapsed ("Thought process · 812 words ▾"), live and
-  later, in chats and Code sessions; tap opens it.
+- Only what matters by default: text, files, plans and to-dos. Thinking,
+  tool calls, results and technical notes only with Settings > "Show details";
+  then thinking is collapsed ("Thought process · 812 words ▾"), tap opens it.
 - Markdown: code blocks, inline code, headings, bold/italic, lists, quotes,
   tables, links. Artifacts and created files are shown with their content.
-- Nothing hidden: tool calls, tool results, thinking and technical messages
-  are small one-line rows; tap opens the full text and all links found in it.
+- Details (with "Show details"): tool calls, tool results, thinking and
+  technical messages are small one-line rows; tap opens the full text and all links found in it.
   Pages an answer cites: "Sources" under the bubble. Links in your own
   messages are clickable. Long press copies.
 - Attachments: text/code files inline, images and PDFs uploaded.
